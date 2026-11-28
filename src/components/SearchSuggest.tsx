@@ -247,8 +247,23 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
     [renderableSuggestions],
   );
 
-  // Keyboard navigation
+  // Keyboard navigation. Enter MUST work even when the suggestion service
+  // returns nothing — otherwise typing a query with no matches silently does
+  // nothing, which is exactly the bug Google/YouTube-style search cannot have.
   const handleKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const picked = selectedIndex >= 0 ? renderableSuggestions[selectedIndex] : null;
+      if (picked) handleSuggestionClick(picked);
+      else void handleSearch();
+      return;
+    }
+    if (e.key === 'Escape') {
+      setIsOpen(false);
+      setSelectedIndex(-1);
+      inputRef.current?.blur();
+      return;
+    }
     if (!isOpen || renderableSuggestions.length === 0) return;
 
     switch (e.key) {
@@ -268,20 +283,9 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
         setQuery(renderableSuggestions[0].label);
         inputRef.current?.focus();
         break;
-      case 'Enter':
-        e.preventDefault();
-        if (selectedIndex >= 0) {
-          handleSuggestionClick(renderableSuggestions[selectedIndex]);
-        } else {
-          handleSearch();
-        }
-        break;
-      case 'Escape':
-        setIsOpen(false);
-        setSelectedIndex(-1);
-        inputRef.current?.blur();
-        break;
     }
+  // handleSearch / handleSuggestionClick are declared below; referencing them
+  // in this dependency array would be a temporal-dead-zone crash on first render.
   }, [isOpen, renderableSuggestions, selectedIndex]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -340,17 +344,20 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
     // Dismiss the on-screen keyboard as soon as the search is executed.
     inputRef.current?.blur();
     trackSearchEvent(searchQuery, 'search_executed');
+    // Record the search IMMEDIATELY, with the real moment it was submitted.
+    // Waiting on the person-lookup network call delayed history and let fast
+    // successive searches overwrite each other.
+    saveSearch(searchQuery);
 
-    // Resolve a person match first so we can record the account avatar alongside
-    // the recent search (Google/YouTube-style recent suggestions show the
-    // profile icon when the query was a profile name).
+    // Resolve a person match best-effort so profile searches can show the
+    // account avatar. Keep the original timestamp when enriching the row.
     const personMatch = await resolvePersonMatch(searchQuery);
     if (personMatch?.id) {
       saveSearch(searchQuery, undefined, {
         userId: personMatch.id,
         avatar: personMatch.avatar,
         username: personMatch.username || personMatch.name,
-      });
+      }, { preserveTimestamp: true });
       setIsSearching(false);
       setIsOpen(false);
       setSelectedIndex(-1);
@@ -360,8 +367,6 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
       });
       return;
     }
-
-    saveSearch(searchQuery);
 
     if (onSearch) {
       onSearch(searchQuery);

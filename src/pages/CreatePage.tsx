@@ -3046,8 +3046,8 @@ const CreatePage = () => {
   // segment is uploaded and registered with /api/live/chunk, where the server
   // re-checks authentication, session ownership, title moderation and storage
   // caps. A transient failure is logged; the next tick retries the same data.
-  const uploadLiveChunk = async () => {
-    const contentId = liveContentIdRef.current;
+  const uploadLiveChunk = async (contentIdOverride?: string) => {
+    const contentId = contentIdOverride || liveContentIdRef.current;
     if (!contentId || liveChunkUploadingRef.current) return;
     const pending = liveChunkChunksRef.current;
     if (!pending.length) return;
@@ -3132,20 +3132,31 @@ const CreatePage = () => {
     };
 
     // STRICT: both the content row AND the backend session must be accepted.
-    const liveErr = await persistContent(liveContent);
-    if (liveErr) throw new Error('Live announcement sync failed: ' + liveErr);
+    // They share the locally-generated liveId, so run them in parallel — two
+    // serial network round-trips were the main "Go Live" startup delay.
+    const [liveErr, presence] = await Promise.all([
+      persistContent(liveContent),
+      api.liveStart({
+        contentId: liveId,
+        title: liveTitle || 'Live now',
+        description: liveDescription || '',
+        thumbnail: thumb.url || '',
+        source: sourceValue,
+        relay: relayAvailable,
+        hlsUrl: extra.hlsUrl || '',
+      }),
+    ]);
     liveRollbackContentRef.current = liveId;
-
-    const { error: presenceErr } = await api.liveStart({
-      contentId: liveId,
-      title: liveTitle || 'Live now',
-      description: liveDescription || '',
-      thumbnail: thumb.url || '',
-      source: sourceValue,
-      relay: relayAvailable,
-      hlsUrl: extra.hlsUrl || '',
-    });
-    if (presenceErr) throw new Error('The server refused the live session: ' + presenceErr);
+    if (liveErr || presence.error) {
+      // Either half failing must roll back BOTH halves — no orphan live card
+      // and no phantom server session on any device.
+      void api.liveStop({ contentId: liveId }).catch(() => {});
+      void api.deletePost(liveId).catch(() => {});
+      liveRollbackContentRef.current = '';
+      throw new Error(liveErr
+        ? 'Live announcement sync failed: ' + liveErr
+        : 'The server refused the live session: ' + presence.error);
+    }
 
     liveContentIdRef.current = liveId;
     liveSourceRef.current = sourceValue;
@@ -3581,13 +3592,36 @@ const CreatePage = () => {
     let createdStreamUid = '';
     let published = false;
     try {
-      const thumb = await uploadLiveCover();
-      if (liveStartCancelledRef.current) return;
-      const { data, error } = await api.streamLiveInput({
-        contentId: liveId,
-        name: liveTitle.slice(0, 120),
-        lowLatency: true,
-      });
+      // Cover upload and Stream provisioning are independent — issue them
+      // together so the studio is ready in one round-trip, not two.
+      const [thumb, streamRes] = await Promise.all([
+        uploadLiveCover(),
+        api.streamLiveInput({
+          contentId: liveId,
+          name: liveTitle.slice(0, 120),
+          lowLatency: true,
+        }),
+      ]);
+      const { data, error } = streamRes;
+      // A host who taps "End" while we are still linking must not leave an
+      // enabled Stream input (or a phantom live post) behind.
+      const cancelExternal = () => {
+        if (createdStreamUid) void api.streamLiveInputStop(createdStreamUid).catch(() => {});
+        if (liveContentIdRef.current) void api.liveStop({ contentId: liveContentIdRef.current }).catch(() => {});
+        if (liveRollbackContentRef.current) void api.deletePost(liveRollbackContentRef.current).catch(() => {});
+        liveRollbackContentRef.current = '';
+        liveContentIdRef.current = '';
+        liveActiveRef.current = false;
+        setIsRecording(false);
+        setLivePreparing(false);
+        setLiveStreamInfo(null);
+        try {
+          localStorage.removeItem('equyvo_active_live');
+          localStorage.removeItem('equyvo_active_stream_uid');
+        } catch { /* ignore */ }
+        window.dispatchEvent(new CustomEvent('userWentOffline', { detail: {} }));
+      };
+      if (liveStartCancelledRef.current) { cancelExternal(); return; }
       if (error || !data?.rtmpUrl || !data?.streamKey) {
         throw new Error(error || 'Live streaming is not configured on the server.');
       }
@@ -3603,7 +3637,7 @@ const CreatePage = () => {
       });
       await commitLiveStart('external', thumb, false, { id: liveId, hlsUrl: data.hlsUrl || '' });
       published = true;
-      if (liveStartCancelledRef.current) return;
+      if (liveStartCancelledRef.current) { cancelExternal(); return; }
       setLivePreparing(false);
       setLiveRelayState('live');
       recordingStartRef.current = Date.now();
@@ -3655,6 +3689,12 @@ const CreatePage = () => {
       // Cancel the in-flight start so it cannot publish after this teardown.
       liveStartCancelledRef.current = true;
       liveActiveRef.current = false;
+      // If an external Stream input was already issued, disable it too.
+      try {
+        const uid = localStorage.getItem('equyvo_active_stream_uid') || '';
+        if (uid) void api.streamLiveInputStop(uid).catch(() => {});
+        localStorage.removeItem('equyvo_active_stream_uid');
+      } catch { /* ignore */ }
       setIsRecording(false);
       setLivePreparing(false);
       stopLiveCapture();
@@ -3674,27 +3714,11 @@ const CreatePage = () => {
     try { liveRelayRef.current?.close(); } catch { /* ignore */ }
     liveRelayRef.current = null;
 
-    // Native screen capture writes a file (no MediaRecorder stream). Read it
-    // from the device and upload it as the recorded replay, then finalize the
-    // server-side session with the real URL + duration.
+    // Native screen capture writes a file (no MediaRecorder stream). The
+    // studio closes INSTANTLY; stopping the device recorder, uploading the
+    // file and finalizing the session all continue in the background.
     if (liveNativeScreen && isNativeScreenRecorderAvailable()) {
-      let saved = false;
-      try {
-        const result = await stopNativeScreenRecording();
-        if (result.error || !result.url) {
-          showError(
-            'The device could not save the screen recording' +
-              (result.error ? ': ' + result.error : '.') +
-              ' The live session has ended.',
-          );
-        } else {
-          const blob = await nativeRecordingToBlob(result.url);
-          await handleSaveRecording(blob, contentId);
-          saved = true;
-        }
-      } catch (e) {
-        showError('Could not upload the screen recording: ' + (e instanceof Error ? e.message : 'Unknown error'));
-      }
+      const nativeTitle = liveTitle;
       setIsRecording(false);
       setLiveNativeScreen(false);
       liveActiveRef.current = false;
@@ -3702,10 +3726,9 @@ const CreatePage = () => {
       liveRecorderRef.current = null;
       try { if (liveChunkTimerRef.current) clearInterval(liveChunkTimerRef.current); } catch { /* ignore */ }
       liveChunkTimerRef.current = null;
-      try { await api.liveStop({ contentId }); } catch { /* best-effort */ }
       try { localStorage.removeItem('equyvo_active_live'); } catch { /* ignore */ }
-      window.dispatchEvent(new CustomEvent('userWentOffline', { detail: { title: liveTitle } }));
-      if (saved) deferredSuccess('Live stream ended — replay uploaded!');
+      window.dispatchEvent(new CustomEvent('userWentOffline', { detail: { title: nativeTitle } }));
+      deferredSuccess('Live stream ended — saving replay…');
       setLiveTitle('');
       setLiveDescription('');
       setLiveThumbnailFile(null);
@@ -3716,6 +3739,24 @@ const CreatePage = () => {
       setLiveCommentsPanelOpen(false);
       setLiveStudioMinimized(false);
       stopLivePreview();
+      void (async () => {
+        let saved = false;
+        try {
+          const result = await stopNativeScreenRecording();
+          if (result.error || !result.url) {
+            showError('The device could not save the screen recording' +
+              (result.error ? ': ' + result.error : '.') + ' The live session has ended.');
+          } else {
+            const blob = await nativeRecordingToBlob(result.url);
+            await handleSaveRecording(blob, contentId);
+            saved = true;
+          }
+        } catch (e) {
+          showError('Could not upload the screen recording: ' + (e instanceof Error ? e.message : 'Unknown error'));
+        }
+        try { await api.liveStop({ contentId }); } catch { /* best-effort */ }
+        if (saved) deferredSuccess('Live stream ended — replay uploaded!');
+      })();
       return;
     }
 
@@ -3728,7 +3769,8 @@ const CreatePage = () => {
       setLiveRelayState('offline');
       const uid = liveStreamInfo?.uid || '';
       if (uid) void api.streamLiveInputStop(uid).catch(() => {});
-      try { await api.liveStop({ contentId }); } catch { /* best-effort */ }
+      // Never make the host wait for a network round-trip to close the UI.
+      void api.liveStop({ contentId }).catch(() => {});
       try { localStorage.removeItem('equyvo_active_live'); } catch { /* ignore */ }
       window.dispatchEvent(new CustomEvent('userWentOffline', { detail: { title: liveTitle } }));
       deferredSuccess('External live stream ended.');
@@ -3756,32 +3798,23 @@ const CreatePage = () => {
       stream.getTracks().forEach(track => track.stop());
     }
 
-    // Stop the progressive uploader, then flush any final segment before
-    // closing the session on the server.
+    // Stop capture synchronously, close the studio immediately, and flush
+    // the final segment + server presence in the background. Network I/O must
+    // never delay the "End live" button from responding.
     if (liveChunkTimerRef.current) {
       clearInterval(liveChunkTimerRef.current);
       liveChunkTimerRef.current = null;
     }
-    try { await uploadLiveChunk(); } catch { /* best-effort */ }
-
     setIsRecording(false);
     setMediaRecorder(null);
     setStream(null);
     liveActiveRef.current = false;
     liveStreamRef.current = null;
     liveRecorderRef.current = null;
-
-    // Server-side presence off (retry-safe; the endpoint is idempotent).
-    try { await api.liveStop({ contentId }); } catch { /* best-effort */ }
-
-    // Clear active live stream
-    localStorage.removeItem('equyvo_active_live');
-
-    // Dispatch end live event
+    try { localStorage.removeItem('equyvo_active_live'); } catch { /* ignore */ }
     window.dispatchEvent(new CustomEvent('userWentOffline', {
       detail: { title: liveTitle }
     }));
-
     deferredSuccess('Live stream ended — saving replay…');
     setLiveTitle('');
     setLiveDescription('');
@@ -3796,6 +3829,10 @@ const CreatePage = () => {
     setLivePreparing(false);
     stopLivePreview();
     releaseLiveCameras();
+    void (async () => {
+      try { await uploadLiveChunk(contentId); } catch { /* best-effort */ }
+      try { await api.liveStop({ contentId }); } catch { /* best-effort */ }
+    })();
   };
 
   // Single-flight end: a system-level stop event and a button tap can arrive
