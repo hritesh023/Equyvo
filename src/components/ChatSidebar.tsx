@@ -23,7 +23,8 @@ import { getFollowers, getFollowing, type SocialProfile } from '@/lib/social';
 import { pickDisplayName, nameFromEmail } from '@/lib/identity';
 import {
   listThreads, listMessages, ensureThread, syncThreadsFromSocial,
-  sendChatMessage, markThreadSeen, pullThreadMessages, deleteChatMessage,
+  sendChatMessage, markThreadSeen, pullThreadMessages, pullAllThreadActivity,
+  compareThreadsByRecency, groupLastMessageAt, deleteChatMessage,
   retryChatMessage, deleteThread, clearThread,
   type ChatThread, type ChatMessage,
 } from '@/lib/chat';
@@ -548,7 +549,44 @@ const ChatSidebar = ({ isMobile = false }: { isMobile?: boolean }) => {
         .catch(() => {});
     }, 2000);
     return () => window.clearInterval(t);
-     
+      
+  }, [activeId]);
+
+  // Global chat-list heartbeat: pull messages for EVERY conversation (not only
+  // the open one) and refresh group recency, so a new message in any personal
+  // or group chat immediately lifts that chat to the top of the list.
+  useEffect(() => {
+    let cancelled = false;
+    const tick = async () => {
+      await pullAllThreadActivity(activeId);
+      if (cancelled) return;
+      refreshThreads();
+      // Server-side group recency (written on every group send) is the source
+      // of truth; a legacy group falls back to its newest local message.
+      try {
+        const res: any = await api.groupsList();
+        if (cancelled) return;
+        const list: any[] = Array.isArray(res?.data?.groups) ? res.data.groups : [];
+        setGroups(list.map((g) => {
+          if (Number(g?.lastMessageAt) > 0) return g;
+          const localKey = 'equyvo_group_msgs_' + g?.id;
+          let local: any[] = [];
+          try { local = JSON.parse(localStorage.getItem(localKey) || '[]'); } catch { local = []; }
+          const at = groupLastMessageAt(Array.isArray(local) ? local : []);
+          return at ? { ...g, lastMessageAt: at } : g;
+        }));
+      } catch { /* keep the last known group order */ }
+    };
+    const first = window.setTimeout(() => { void tick(); }, 1200);
+    const timer = window.setInterval(() => { void tick(); }, 10000);
+    const onVisible = () => { if (document.visibilityState === 'visible') void tick(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [activeId]);
 
   useEffect(() => {
@@ -627,11 +665,16 @@ const ChatSidebar = ({ isMobile = false }: { isMobile?: boolean }) => {
   const visibleThreads = baseThreads
     .filter((t) => (tab === 'followers' ? t.relation === 'follower' || t.relation === 'mutual' : t.relation === 'following' || t.relation === 'mutual'))
     .filter((t) => matchesSearch(t.peerName, t.lastMessage))
-    .sort((a, b) => (b.unread - a.unread) || b.timestamp.localeCompare(a.timestamp));
+    // WhatsApp/Instagram order: newest message first. `timestamp` is a
+    // locale display string (AM/PM) and must NEVER be used for ordering.
+    .sort(compareThreadsByRecency);
   const visibleGroups = groups
     .filter((g: any) => !g.archived)
     .filter((g: any) => matchesSearch(g.name || ''))
-    .sort((a: any, b: any) => String(b.name || '').localeCompare(String(a.name || '')));
+    .sort((a: any, b: any) =>
+      (Number(b.lastMessageAt) || 0) - (Number(a.lastMessageAt) || 0)
+      || String(b.name || '').localeCompare(String(a.name || '')),
+    );
 
   const getChatBackgroundStyle = (): React.CSSProperties => {
     const opacity = typeof chatTheme.opacity === 'number' && Number.isFinite(chatTheme.opacity)
@@ -682,6 +725,13 @@ const ChatSidebar = ({ isMobile = false }: { isMobile?: boolean }) => {
         clearAttachment();
         setReplyTo(null);
         await refreshGroupMsgs(activeGroupId);
+        // Move this group to the top immediately, then reconcile with the
+        // server-rec written lastMessageAt on the next list refresh.
+        const now = Date.now();
+        setGroups((prev: any[]) => prev.map((g: any) => g.id === activeGroupId
+          ? { ...g, lastMessageAt: now, lastMessage: textToSend || fileName || 'Attachment' }
+          : g));
+        void refreshGroups();
       } catch { showError('Message could not be sent. Try again.'); }
       finally { setSending(false); }
       return;

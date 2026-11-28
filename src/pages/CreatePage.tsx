@@ -4,7 +4,7 @@ import { flushSync } from 'react-dom';
 import { useSearchParams } from 'react-router-dom';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Text, Video, Camera, Mic, MicOff, Zap, Upload, Image, FileVideo, Clock, X, Plus, Film, ImageIcon, Trash2, Calendar, Eye, Lock, Unlock, BarChart3, Users, TrendingUp, Play, Square, Brain, Loader2, Crop, AlertTriangle, ShieldCheck, SwitchCamera, ScreenShare, MonitorUp, MessageCircle, Minimize2, Maximize2, Wifi, WifiOff } from 'lucide-react';
+import { Text, Video, Camera, Mic, MicOff, Zap, Upload, Image, FileVideo, Clock, X, Plus, Film, ImageIcon, Trash2, Calendar, Eye, Lock, Unlock, BarChart3, Users, TrendingUp, Play, Square, Brain, Loader2, Crop, AlertTriangle, ShieldCheck, SwitchCamera, ScreenShare, MonitorUp, MessageCircle, Minimize2, Maximize2, Wifi, WifiOff, Radio, Copy, ExternalLink } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import MediaCropper from '@/components/MediaCropper';
 import ExternalAudioPicker from '@/components/ExternalAudioPicker';
@@ -697,11 +697,23 @@ const CreatePage = () => {
   const liveStreamRef = useRef<MediaStream | null>(null);
   const liveRecorderRef = useRef<MediaRecorder | null>(null);
   // Live capture source, chosen by the user in the Go-Live dialog:
-  //  camera = getUserMedia, screen = getDisplayMedia (OS/system consent picker).
+  //  camera   = getUserMedia
+  //  screen   = getDisplayMedia (OS/system consent picker)
+  //  external = any software recorder (OBS / PS5 capture / PC / handheld /
+  //             VR / AR) pushing RTMP or SRT into Cloudflare Stream. Works at
+  //             every OS level because the recorder, not this device, captures.
+  type LiveSource = 'camera' | 'screen' | 'external';
   const [liveSourceDialogOpen, setLiveSourceDialogOpen] = useState(false);
-  const [liveSource, setLiveSource] = useState<'camera' | 'screen'>('camera');
-  // Full-screen live studio: 'choose' → camera or screen capture.
-  const [liveStudioStage, setLiveStudioStage] = useState<'choose' | 'camera' | 'screen'>('choose');
+  const [liveSource, setLiveSource] = useState<LiveSource>('camera');
+  // Full-screen live studio: 'choose' → camera, screen or external recorder.
+  const [liveStudioStage, setLiveStudioStage] = useState<'choose' | 'camera' | 'screen' | 'external'>('choose');
+  // Publish credentials issued by Cloudflare Stream for the current external
+  // broadcast. Shown in the studio so ANY recorder can be pointed at Equyvo.
+  const [liveStreamInfo, setLiveStreamInfo] = useState<{
+    uid: string; rtmpUrl: string; streamKey: string; srtUrl: string;
+    srtPassphrase: string; hlsUrl: string;
+  } | null>(null);
+  const [liveExternalStatus, setLiveExternalStatus] = useState('waiting');
   // Live uploads happen continuously in the background — never show a
   // percentage bar / loading overlay while a live session is being set up,
   // running, or having its replay uploaded.
@@ -748,7 +760,7 @@ const CreatePage = () => {
   const liveRollbackContentRef = useRef('');
   const liveVideoRef = useRef<HTMLVideoElement | null>(null);
   const liveContentIdRef = useRef('');
-  const liveSourceRef = useRef<'camera' | 'screen'>('camera');
+  const liveSourceRef = useRef<LiveSource>('camera');
   // Progressive ("simultaneous") upload during the live session. Every chunk
   // goes through api.liveChunk, where the backend re-checks auth + session
   // ownership + moderation + caps before it is attached to the session.
@@ -830,6 +842,11 @@ const CreatePage = () => {
         localStorage.removeItem('equyvo_active_live');
         window.dispatchEvent(new CustomEvent('userWentOffline', { detail: {} }));
         void api.liveStop().catch(() => {});
+        try {
+          const uid = localStorage.getItem('equyvo_active_stream_uid') || '';
+          if (uid) void api.streamLiveInputStop(uid).catch(() => {});
+          localStorage.removeItem('equyvo_active_stream_uid');
+        } catch { /* ignore */ }
       }
     } catch { /* ignore */ }
     try {
@@ -1029,6 +1046,27 @@ const CreatePage = () => {
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
   }, [isRecording]);
+
+  // External recorder: poll Cloudflare Stream for the real ingest state so the
+  // studio shows "Waiting for signal" → "Receiving stream" honestly.
+  useEffect(() => {
+    if (!isRecording || liveSource !== 'external' || !liveStreamInfo?.uid) return;
+    let cancelled = false;
+    const check = async () => {
+      const id = liveContentIdRef.current;
+      if (!id) return;
+      try {
+        const { data } = await api.streamLiveStatus(id);
+        if (cancelled) return;
+        const status = String(data?.status || '').toLowerCase();
+        setLiveExternalStatus(status === 'live' || status === 'connected' ? 'live' : 'waiting');
+        setLiveRelayState(status === 'live' || status === 'connected' ? 'live' : 'connecting');
+      } catch { /* keep the previous status — never fabricate "live" */ }
+    };
+    void check();
+    const timer = setInterval(() => { void check(); }, 8000);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [isRecording, liveSource, liveStreamInfo?.uid]);
 
   // Delivery health follows the real network state, not just the WebSocket.
   useEffect(() => {
@@ -3032,7 +3070,9 @@ const CreatePage = () => {
       }
       const { error: chunkErr } = await api.liveChunk({
         contentId,
-        source: liveSourceRef.current,
+        // External streams never use the local chunk uploader; narrow the
+        // type here so a future external chunk can never be mislabelled.
+        source: liveSourceRef.current === 'screen' ? 'screen' : 'camera',
         sequence,
         url: data.secureUrl,
         bytes: file.size,
@@ -3056,12 +3096,13 @@ const CreatePage = () => {
   // Everything that makes a broadcast genuinely live on the server. Shared by
   // the web MediaRecorder path and the native MediaProjection/ReplayKit path.
   const commitLiveStart = async (
-    sourceValue: 'camera' | 'screen',
+    sourceValue: LiveSource,
     thumb: { url: string; publicId: string; resourceType: string; r2Key: string },
     relayAvailable = true,
+    extra: { id?: string; hlsUrl?: string } = {},
   ) => {
     const author = getCurrentAuthor();
-    const liveId = Date.now().toString();
+    const liveId = extra.id || Date.now().toString();
     const liveContent = {
       id: liveId,
       type: 'live',
@@ -3074,6 +3115,9 @@ const CreatePage = () => {
       r2Key: thumb.r2Key,
       source: sourceValue,
       relay: relayAvailable,
+      // External broadcasts play through Cloudflare Stream's HLS feed; the
+      // in-app WebSocket relay only carries locally captured frames.
+      hlsUrl: extra.hlsUrl || '',
       user: author.username,
       userId: author.userId,
       avatar: author.avatar,
@@ -3099,6 +3143,7 @@ const CreatePage = () => {
       thumbnail: thumb.url || '',
       source: sourceValue,
       relay: relayAvailable,
+      hlsUrl: extra.hlsUrl || '',
     });
     if (presenceErr) throw new Error('The server refused the live session: ' + presenceErr);
 
@@ -3140,7 +3185,7 @@ const CreatePage = () => {
   };
 
   const handleStartLive = async (
-    source: 'camera' | 'screen' = 'camera',
+    source: LiveSource = 'camera',
     scope: 'app' | 'screen' = 'screen',
   ) => {
     if (!liveTitle.trim()) {
@@ -3500,6 +3545,107 @@ const CreatePage = () => {
     }
   };
 
+  /**
+   * THIRD GO-LIVE OPTION — external software recorder sync.
+   *
+   * Equyvo asks Cloudflare Stream for a fresh live input and hands the creator
+   * an RTMP URL + stream key (and SRT as a fallback). Any recorder that can
+   * stream — OBS, PS5/capture card, PC, handheld console, VR/AR rig — points at
+   * those credentials from ITS OWN OS. Equyvo then plays the resulting adaptive
+   * HLS feed through StreamPlayer, so viewers watch instantly on web, Android
+   * and iOS without this device capturing or transcoding anything.
+   */
+  const handleStartExternalLive = async () => {
+    if (!liveTitle.trim()) {
+      showError('Please enter a title for your live stream');
+      return;
+    }
+    if (publishLockRef.current) {
+      showError('A publish is still running. One at a time, please.');
+      return;
+    }
+    publishLockRef.current = true;
+    liveStartCancelledRef.current = false;
+    setLiveBusy(true);
+    setLivePreparing(true);
+    setLiveSource('external');
+    liveSourceRef.current = 'external';
+    setIsRecording(true);
+    setLiveRelayState('connecting');
+    setLiveNativeScreen(false);
+    setLiveChatOpen(true);
+    setLiveCommentsPanelOpen(false);
+    setLiveStudioMinimized(false);
+    setLiveExternalStatus('waiting');
+    const liveId = Date.now().toString();
+    let createdStreamUid = '';
+    let published = false;
+    try {
+      const thumb = await uploadLiveCover();
+      if (liveStartCancelledRef.current) return;
+      const { data, error } = await api.streamLiveInput({
+        contentId: liveId,
+        name: liveTitle.slice(0, 120),
+        lowLatency: true,
+      });
+      if (error || !data?.rtmpUrl || !data?.streamKey) {
+        throw new Error(error || 'Live streaming is not configured on the server.');
+      }
+      createdStreamUid = data.uid;
+      try { localStorage.setItem('equyvo_active_stream_uid', data.uid); } catch { /* ignore */ }
+      setLiveStreamInfo({
+        uid: data.uid,
+        rtmpUrl: data.rtmpUrl,
+        streamKey: data.streamKey,
+        srtUrl: data.srtUrl || '',
+        srtPassphrase: data.srtPassphrase || '',
+        hlsUrl: data.hlsUrl || '',
+      });
+      await commitLiveStart('external', thumb, false, { id: liveId, hlsUrl: data.hlsUrl || '' });
+      published = true;
+      if (liveStartCancelledRef.current) return;
+      setLivePreparing(false);
+      setLiveRelayState('live');
+      recordingStartRef.current = Date.now();
+      deferredSuccess('External recorder linked — start streaming in your recorder to go live.');
+    } catch (err) {
+      stopLiveCapture();
+      setIsRecording(false);
+      setLiveRelayState('offline');
+      liveActiveRef.current = false;
+      if (createdStreamUid) void api.streamLiveInputStop(createdStreamUid).catch(() => {});
+      if (published || liveContentIdRef.current) {
+        void api.liveStop({ contentId: liveContentIdRef.current || liveId }).catch(() => {});
+      }
+      if (liveRollbackContentRef.current || published) {
+        void api.deletePost(liveRollbackContentRef.current || liveId).catch(() => {});
+      }
+      liveRollbackContentRef.current = '';
+      liveContentIdRef.current = '';
+      try { localStorage.removeItem('equyvo_active_live'); localStorage.removeItem('equyvo_active_stream_uid'); } catch { /* ignore */ }
+      window.dispatchEvent(new CustomEvent('userWentOffline', { detail: {} }));
+      showError('Could not link an external recorder: ' + (err instanceof Error ? err.message : 'Unknown error'));
+    } finally {
+      setIsUploading(false);
+      setUploadProgress(null);
+      try { setUploadState({ isUploading: false, progress: null }); } catch { /* ignore */ }
+      uploadedKeysForCancelRef.current = [];
+      publishLockRef.current = false;
+      setLiveBusy(false);
+    }
+  };
+
+  /** Copy helper used by the external-recorder studio credentials panel. */
+  const copyStreamCredential = async (label: string, value: string) => {
+    if (!value) return;
+    try {
+      await navigator.clipboard.writeText(value);
+      _showSuccess(`${label} copied`);
+    } catch {
+      showError('Could not copy — select the text and copy manually.');
+    }
+  };
+
   const performEndLive = async () => {
     const contentId = liveContentIdRef.current;
     // The camera studio can be opened before the server accepts the session.
@@ -3570,6 +3716,35 @@ const CreatePage = () => {
       setLiveCommentsPanelOpen(false);
       setLiveStudioMinimized(false);
       stopLivePreview();
+      return;
+    }
+
+    // External recorder: nothing is captured locally, so there is no replay
+    // to upload here — Cloudflare Stream already recorded it (automatic VOD).
+    // Just disable the live input and close the server-side session.
+    if (liveSourceRef.current === 'external') {
+      liveActiveRef.current = false;
+      setIsRecording(false);
+      setLiveRelayState('offline');
+      const uid = liveStreamInfo?.uid || '';
+      if (uid) void api.streamLiveInputStop(uid).catch(() => {});
+      try { await api.liveStop({ contentId }); } catch { /* best-effort */ }
+      try { localStorage.removeItem('equyvo_active_live'); } catch { /* ignore */ }
+      window.dispatchEvent(new CustomEvent('userWentOffline', { detail: { title: liveTitle } }));
+      deferredSuccess('External live stream ended.');
+      setLiveTitle('');
+      setLiveDescription('');
+      setLiveThumbnailFile(null);
+      setLiveThumbnailPreview('');
+      setLiveStreamInfo(null);
+      try { localStorage.removeItem('equyvo_active_stream_uid'); } catch { /* ignore */ }
+      setLiveExternalStatus('waiting');
+      liveContentIdRef.current = '';
+      liveRollbackContentRef.current = '';
+      setLiveChatOpen(false);
+      setLiveCommentsPanelOpen(false);
+      setLiveStudioMinimized(false);
+      setLivePreparing(false);
       return;
     }
 
@@ -4425,6 +4600,115 @@ const CreatePage = () => {
       minute: '2-digit'
     }).format(date);
   };
+
+  // ── Full-screen LIVE studio (external recorder) ──────────────────────────
+  // The creator's recorder captures camera + screen from ANY source/platform;
+  // Equyvo only displays the Cloudflare Stream credentials and the live chat.
+  if (isRecording && liveSource === 'external') {
+    const liveRoomId = liveContentIdRef.current || '';
+    const receiving = liveExternalStatus === 'live';
+    return (
+      <div className="fixed inset-0 z-[120] flex flex-col overflow-y-auto bg-gradient-to-b from-[#07110d] to-black text-white">
+        <div className="flex flex-wrap items-center gap-2 p-4 pt-[max(1rem,env(safe-area-inset-top))]">
+          <span className="inline-flex items-center gap-2 rounded-full bg-red-600 px-3 py-1.5 text-xs font-semibold">
+            <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white" /> {receiving ? 'LIVE' : ' connecting'} · {fileVideoFormatSecs(liveElapsed)}
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-black/60 px-3 py-1.5 text-xs">
+            <Users className="h-3.5 w-3.5" /> {liveViewers}
+          </span>
+          <span className="hidden max-w-[22rem] truncate rounded-full bg-black/60 px-3 py-1.5 text-xs sm:inline-block">
+            {liveTitle || 'Live now'}
+          </span>
+          <button
+            type="button"
+            onClick={() => setLiveCommentsPanelOpen(true)}
+            aria-label="Open full comments"
+            className="ml-auto rounded-full bg-black/60 p-2.5 hover:bg-black/80"
+          >
+            <MessageCircle className="h-5 w-5" />
+          </button>
+        </div>
+
+        <div className="mx-auto w-full max-w-2xl flex-1 space-y-4 px-5 pb-32">
+          {livePreparing ? (
+            <div className="flex flex-col items-center gap-3 rounded-3xl border border-emerald-400/20 bg-emerald-500/5 p-10 text-center">
+              <Loader2 className="h-8 w-8 animate-spin text-emerald-400" />
+              <p>Creating your private live input…</p>
+            </div>
+          ) : (
+            <>
+              <div className={`flex flex-col items-center gap-2 rounded-3xl border p-8 text-center ${receiving ? 'border-emerald-400/40 bg-emerald-500/10' : 'border-amber-400/30 bg-amber-500/5'}`}>
+                <Radio className={`h-10 w-10 ${receiving ? 'text-emerald-400' : 'text-amber-400'}`} />
+                <p className="text-lg font-semibold">
+                  {receiving ? 'Receiving your stream' : 'Waiting for your recorder…'}
+                </p>
+                <p className="max-w-md text-sm text-white/60">
+                  {receiving
+                    ? 'Your recorder is connected. Viewers are watching the live HLS feed right now.'
+                    : 'Open OBS (or any recorder), use the credentials below, then press Start Streaming. This screen updates automatically.'}
+                </p>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-emerald-300">Stream credentials</p>
+                {([
+                  ['Server (RTMP)', liveStreamInfo?.rtmpUrl || ''],
+                  ['Stream key', liveStreamInfo?.streamKey || ''],
+                  ...(liveStreamInfo?.srtUrl ? [['SRT server', liveStreamInfo.srtUrl], ['SRT passphrase', liveStreamInfo.srtPassphrase] as [string, string]] : []),
+                ] as [string, string][]).map(([label, value]) => (
+                  <div key={label} className="mb-3 last:mb-0">
+                    <p className="mb-1 text-[11px] text-white/50">{label}</p>
+                    <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 p-2">
+                      <code className="min-w-0 flex-1 truncate text-xs text-white/85">{value || '—'}</code>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        className="h-8 w-8 shrink-0 text-white/70"
+                        aria-label={`Copy ${label}`}
+                        onClick={() => void copyStreamCredential(label, value)}
+                      >
+                        <Copy className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+                <p className="mt-3 flex items-center gap-1 text-[11px] text-white/45">
+                  <ExternalLink className="h-3 w-3" /> These credentials are private to this broadcast. Never share them.
+                </p>
+              </div>
+            </>
+          )}
+        </div>
+
+        <div className="pointer-events-none fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black via-black/70 to-transparent px-4 pb-[max(env(safe-area-inset-bottom),1.5rem)] pt-10">
+          <div className="pointer-events-auto mx-auto flex max-w-md items-center justify-center">
+            <button
+              type="button"
+              onClick={() => void handleEndLive()}
+              className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-white shadow-2xl transition active:scale-95"
+              aria-label="End live"
+            >
+              <span className="flex h-12 w-12 items-center justify-center rounded-full bg-red-600">
+                <Square className="h-5 w-5 text-white" fill="white" />
+              </span>
+            </button>
+          </div>
+          <p className="pointer-events-auto mt-2 text-center text-[11px] text-white/55">
+            Tap to end the external live stream
+          </p>
+        </div>
+
+        {liveChatOpen && liveRoomId && (
+          <LiveChatOverlay contentId={liveRoomId} enabled={liveChatOpen} onCommentClick={() => setLiveCommentsPanelOpen(true)} />
+        )}
+        {liveCommentsPanelOpen && liveRoomId && (
+          <div className="fixed inset-y-0 right-0 z-40 w-[min(92vw,340px)] shadow-[-16px_0_48px_rgba(0,0,0,0.55)]">
+            <LiveChatPanel contentId={liveRoomId} onClose={() => setLiveCommentsPanelOpen(false)} onEndLive={() => void handleEndLive()} />
+          </div>
+        )}
+      </div>
+    );
+  }
 
   // ── Full-screen LIVE studio ─────────────────────────────────────────────
   // Camera live is the camera-capture interface reused for a broadcast: the
@@ -6460,7 +6744,7 @@ const CreatePage = () => {
 
           <div className="flex-1 overflow-y-auto px-5 py-6">
             {liveStudioStage === 'choose' && (
-              <div className="mx-auto grid w-full max-w-4xl gap-4 sm:grid-cols-2">
+              <div className="mx-auto grid w-full max-w-5xl gap-4 sm:grid-cols-3">
                 <button
                   type="button"
                   onClick={() => setLiveStudioStage('camera')}
@@ -6485,6 +6769,19 @@ const CreatePage = () => {
                   <span className="text-xl font-semibold">Screen recording</span>
                   <span className="max-w-xs text-sm text-white/55">
                     Record one app window or your entire device. Equyvo stays out of the video while you control the live stream.
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLiveStudioStage('external')}
+                  className="flex min-h-[220px] flex-col items-center justify-center gap-4 rounded-3xl border border-white/10 bg-white/5 p-8 text-center transition hover:border-emerald-500/60 hover:bg-emerald-500/10"
+                >
+                  <span className="flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/15">
+                    <Radio className="h-8 w-8 text-emerald-400" />
+                  </span>
+                  <span className="text-xl font-semibold">External recorder</span>
+                  <span className="max-w-xs text-sm text-white/55">
+                    Sync OBS, PS5, PC, handheld consoles, VR/AR or any capture app. Equyvo gives your recorder a stream key and plays it live on every device.
                   </span>
                 </button>
               </div>
@@ -6628,6 +6925,45 @@ const CreatePage = () => {
                   className="h-14 w-full rounded-2xl bg-blue-500 text-base font-semibold hover:bg-blue-600"
                 >
                   <ScreenShare className="h-5 w-5 mr-2" /> Start screen live
+                </Button>
+                <Button variant="ghost" onClick={() => setLiveStudioStage('choose')} className="w-full text-white/60">
+                  Back
+                </Button>
+              </div>
+            )}
+
+            {liveStudioStage === 'external' && (
+              <div className="mx-auto w-full max-w-3xl space-y-5">
+                <div className="flex flex-col items-start gap-2 rounded-3xl border border-emerald-400/30 bg-emerald-500/5 p-6">
+                  <span className="flex h-14 w-14 items-center justify-center rounded-full bg-emerald-500/20">
+                    <Radio className="h-7 w-7 text-emerald-300" />
+                  </span>
+                  <span className="text-xl font-semibold">Sync any software recorder</span>
+                  <span className="text-sm leading-relaxed text-white/60">
+                    Equyvo creates a private live input and hands you an RTMP address and stream key. Point any recorder that captures video + audio at it — the stream plays directly on Equyvo with adaptive quality, on Android, iOS, tablet and desktop alike.
+                  </span>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {[
+                    ['OBS / Streamlabs', 'Desktop & laptop'],
+                    ['PS5 / Xbox capture', 'Console + capture card'],
+                    ['Handheld / VR / AR', 'Any capture device'],
+                    ['Mobile recorder apps', 'Android, iOS & tablets'],
+                  ].map(([name, detail]) => (
+                    <div key={name} className="rounded-2xl border border-white/10 bg-white/5 p-4">
+                      <p className="text-sm font-semibold text-white">{name}</p>
+                      <p className="mt-1 text-xs text-white/55">{detail}</p>
+                    </div>
+                  ))}
+                </div>
+                <div className="rounded-2xl border border-white/10 bg-white/5 p-4 text-sm leading-relaxed text-white/60">
+                  In your recorder set the stream type to <strong className="text-white">RTMP</strong>, paste the server and stream key shown in the studio after you start, then press &ldquo;Start Streaming&rdquo;. Camera + screen sources are combined by your recorder — Equyvo simply relays and plays the result. No extra capture permission is needed on this device.
+                </div>
+                <Button
+                  onClick={() => { setLiveSourceDialogOpen(false); void handleStartExternalLive(); }}
+                  className="h-14 w-full rounded-2xl bg-emerald-500 text-base font-semibold hover:bg-emerald-600"
+                >
+                  <Radio className="h-5 w-5 mr-2" /> Connect external recorder
                 </Button>
                 <Button variant="ghost" onClick={() => setLiveStudioStage('choose')} className="w-full text-white/60">
                   Back

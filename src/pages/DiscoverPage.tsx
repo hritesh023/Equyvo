@@ -25,6 +25,7 @@ import { navigateToProfile, isPlaceholderId, ownerIdOf } from '@/utils/profile-n
 import { avatarOf, avatarInitials } from '@/utils/avatar';
 import { shareItem } from '@/utils/share';
 import { isBlockedContent } from '@/utils/delete';
+import { formatTimeAgo } from '@/lib/utils';
 import type { FullscreenContent, ContentType } from '@/types';
 // Native advanced ad is now shown once at app open (see App.tsx).
 import { allowedForSurface, creatorOf, imageUrlOf, timeOf, videoUrlOf } from '@/lib/feed-store';
@@ -1174,7 +1175,7 @@ avatar: m.avatar || m.user?.avatar || '',
                     </Avatar>
                     <div>
                       <h3 className="font-bold leading-tight group-hover:text-primary transition-colors">{item.title}</h3>
-                      <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1 flex-wrap">{item.creator} • <Eye className="w-3 h-3 inline" /> {item.views} views • {Math.floor((new Date().getTime() - new Date(item.timestamp).getTime()) / (1000 * 60 * 60))} hours ago</p>
+                      <p className="text-xs text-muted-foreground mt-1 flex items-center gap-1 flex-wrap">{item.creator} • <Eye className="w-3 h-3 inline" /> {item.views} views • {formatTimeAgo(item.timestamp || item.createdAt)}</p>
                     </div>
                   </div>
                   <div onClick={(e) => e.stopPropagation()}>
@@ -1438,7 +1439,7 @@ avatar: m.avatar || m.user?.avatar || '',
                   <div className="flex items-center gap-1">
                     <span className="flex items-center gap-1"><Eye className="w-3 h-3" /> {item.views} views</span>
                     <span>•</span>
-                    <span>{Math.floor((new Date().getTime() - new Date(item.timestamp).getTime()) / (1000 * 60 * 60))} hours ago</span>
+                    <span>{formatTimeAgo(item.timestamp || item.createdAt)}</span>
                   </div>
                   <ExpandableDescription
                     text={(item as any).description || item.content || item.title || ''}

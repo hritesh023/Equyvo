@@ -83,21 +83,34 @@ class AISearchService {
     }
   }
 
-  // Save search to history
-  saveSearch(query: string, resultCount?: number, meta?: { userId?: string; avatar?: string; username?: string }): void {
+  // Save search to history. The timestamp is the REAL moment the search was
+  // performed — it is never rewritten when an old history row is tapped.
+  saveSearch(
+    query: string,
+    resultCount?: number,
+    meta?: { userId?: string; avatar?: string; username?: string },
+    options?: { preserveTimestamp?: boolean },
+  ): void {
+    // Rehydrate first: the in-memory array can be empty on a fresh page load,
+    // which previously wiped the stored 50 entries with a single new search.
+    this.loadSearchHistory();
+    const q = query.trim();
+    if (!q) return;
+    const existing = this.searchHistory.find(item => item.query === q);
     const historyItem: SearchHistoryItem = {
-      query: query.trim(),
-      timestamp: Date.now(),
+      query: q,
+      // Tapping an existing history row keeps its original search time.
+      timestamp: options?.preserveTimestamp && existing ? Number(existing.timestamp) || Date.now() : Date.now(),
       resultCount,
-      userId: meta?.userId,
-      avatar: meta?.avatar,
-      username: meta?.username,
+      userId: meta?.userId ?? existing?.userId,
+      avatar: meta?.avatar ?? existing?.avatar,
+      username: meta?.username ?? existing?.username,
     };
 
     // Remove duplicates and keep only last 50 items
     this.searchHistory = [
       historyItem,
-      ...this.searchHistory.filter(item => item.query !== query.trim())
+      ...this.searchHistory.filter(item => item.query !== q)
     ].slice(0, 50);
 
     try {
@@ -146,7 +159,10 @@ class AISearchService {
         seen.add(key);
         out.push(s);
       }
-      return out.slice(0, 8);
+      // ALL stored searches (up to 50) are returned. The dropdown is a
+      // scrollable list — capping it at 8 hid the older history under the
+      // mobile keyboard with no way to reach it.
+      return out;
     }
 
     const suggestions: SearchSuggestion[] = [];
@@ -473,19 +489,42 @@ class AISearchService {
 
   // Get recent search suggestions
   private getRecentSearchSuggestions(query: string): SearchSuggestion[] {
+    // Newest first, no hard cap — the UI scrolls, so every stored search is
+    // reachable (Google/YouTube style).
     const recent = this.searchHistory
       .filter(item => item.query.toLowerCase().includes(query))
-      .slice(0, 3);
+      .sort((a, b) => (Number(b.timestamp) || 0) - (Number(a.timestamp) || 0));
 
     return recent.map(item => ({
-      id: `recent-${item.timestamp}`,
+      id: `recent-${item.timestamp}-${item.query}`,
       label: item.query,
       category: 'Recent',
-      description: `Searched ${this.getRelativeTime(item.timestamp)}`,
+      // Real clock time of the actual search, never a fabricated "just now".
+      description: `Searched ${this.formatSearchTime(item.timestamp)} · ${this.getRelativeTime(item.timestamp)}`,
       type: 'recent' as const,
       confidence: 0.8,
-      metadata: { userId: item.userId, avatar: item.avatar, username: item.username },
+      metadata: {
+        userId: item.userId, avatar: item.avatar, username: item.username,
+        searchedAt: Number(item.timestamp) || 0,
+      },
     }));
+  }
+
+  /** Absolute local time of a past search (today/yesterday/date). */
+  private formatSearchTime(timestamp: number): string {
+    const ms = Number(timestamp) || 0;
+    if (!ms) return 'earlier';
+    const d = new Date(ms);
+    if (isNaN(d.getTime())) return 'earlier';
+    const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const today = new Date();
+    const sameDay = (a: Date, b: Date) =>
+      a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    if (sameDay(d, today)) return `today at ${time}`;
+    if (sameDay(d, yesterday)) return `yesterday at ${time}`;
+    return `${d.toLocaleDateString([], { day: 'numeric', month: 'short', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' })} at ${time}`;
   }
 
   // Get trending suggestions
@@ -572,15 +611,16 @@ class AISearchService {
 
   // Get relative time for display
   private getRelativeTime(timestamp: number): string {
-    const now = Date.now();
-    const diff = now - timestamp;
+    const diff = Date.now() - (Number(timestamp) || 0);
     const minutes = Math.floor(diff / (1000 * 60));
     const hours = Math.floor(diff / (1000 * 60 * 60));
     const days = Math.floor(diff / (1000 * 60 * 60 * 24));
 
+    if (diff < 60_000) return 'just now';
     if (minutes < 60) return `${minutes}m ago`;
     if (hours < 24) return `${hours}h ago`;
-    return `${days}d ago`;
+    if (days < 7) return `${days}d ago`;
+    return `${Math.floor(days / 7)}w ago`;
   }
 }
 
@@ -603,8 +643,13 @@ export function useAISearch() {
     }
   }, [searchService]);
 
-  const saveSearch = useCallback((query: string, resultCount?: number, meta?: { userId?: string; avatar?: string; username?: string }) => {
-    searchService.saveSearch(query, resultCount, meta);
+  const saveSearch = useCallback((
+    query: string,
+    resultCount?: number,
+    meta?: { userId?: string; avatar?: string; username?: string },
+    options?: { preserveTimestamp?: boolean },
+  ) => {
+    searchService.saveSearch(query, resultCount, meta, options);
     if (query && query.trim()) {
       const sessionId = `equyvo-search-${Date.now()}`;
       brainLearn({

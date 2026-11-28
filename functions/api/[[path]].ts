@@ -7538,6 +7538,16 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
       // Event-sourced store: per-message key + per-sender index append. Two
       // devices sending at once can no longer overwrite each other's history.
       try { await storeChatMessage(env, actor.id, peer, msg); } catch (e) { return json({ error: 'Message could not be stored. Try again.' }, 500, cors); }
+      // Conversation-level recency: one shared key per peer pair (both sides
+      // read the same value), so every device can sort chats by last activity
+      // instead of an AM/PM display string or unread count.
+      try {
+        await kv.put('chatmeta:' + chatPairToken(actor.id, peer), JSON.stringify({
+          at: Date.now(), from: actor.id,
+          text: String(text || '').slice(0, 200),
+          type: String(msg.type || 'text'),
+        }));
+      } catch { /* best-effort */ }
       // Human-eval fan-out: every message becomes a labelled preference for
       // the shared Acronous brain (Contabo). Backend-only.
       try {
@@ -7730,7 +7740,19 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
       };
       followers.forEach((f) => pushPeer(f, followingSet.has(String(f).toLowerCase()) ? 'mutual' : 'follower'));
       following.forEach((f) => pushPeer(f, 'following'));
-      return json({ data: { threads: threads.slice(0, 300) }, error: null }, 200, cors);
+      const withRecency = await Promise.all(threads.slice(0, 300).map(async (t: any) => {
+        let meta: any = null;
+        try {
+          const raw = await kv.get('chatmeta:' + chatPairToken(actor.id, String(t.peerId || t.id)));
+          if (raw) meta = JSON.parse(raw);
+        } catch { /* ignore */ }
+        return {
+          ...t,
+          lastMessageAt: Number(meta?.at) || 0,
+          lastMessage: String(meta?.text || ''),
+        };
+      }));
+      return json({ data: { threads: withRecency }, error: null }, 200, cors);
     }
 
     // ΓöÇΓöÇ STORY CHAT WITH AUDIENCE ΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇΓöÇ
@@ -8123,6 +8145,33 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
         status: result?.status || 'unknown',
       }, error: null }, 200, cors);
     }
+    if (path === '/api/stream/live-input' && method === 'DELETE') {
+      const actor = await getActor(request, env);
+      const denied = actorResponse(actor, env, cors);
+      if (denied) return denied;
+      const uid = String(url.searchParams.get('uid') || '').slice(0, 64);
+      if (!uid) return json({ error: 'Missing stream id.' }, 400, cors);
+      try {
+        const storedRaw = await kv.get('stream:live:' + uid);
+        const stored = storedRaw ? JSON.parse(storedRaw) : null;
+        if (stored && stored.ownerId && stored.ownerId !== actor.id) {
+          return json({ error: 'Forbidden' }, 403, cors);
+        }
+        if (streamConfigured) {
+          const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/stream/live_inputs/${encodeURIComponent(uid)}`, {
+            method: 'PATCH',
+            headers: { Authorization: `Bearer ${env.STREAM_API_TOKEN}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ enabled: false }),
+            signal: AbortSignal.timeout(8000),
+          });
+          if (!r.ok) return json({ error: 'Could not stop the external recorder input.' }, 502, cors);
+        }
+        await kv.delete('stream:live:' + uid);
+        return json({ data: { ok: true }, error: null }, 200, cors);
+      } catch {
+        return json({ error: 'Could not stop the external recorder input.' }, 502, cors);
+      }
+    }
 
     // ── STORAGE GUARD CONTROL (Contabo → Cloudflare shift) ──────────────────
     // A monitor/cron on the VPS pushes disk/RAM usage here. When either exceeds
@@ -8256,9 +8305,13 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
       // whose system picker IS the permission check). The server records what
       // the client reports — it never invents or bypasses capture consent.
       const requestedSource = String(clean.source || 'camera').toLowerCase();
-      const liveSource = requestedSource === 'screen' ? 'screen' : 'camera';
+      // 'external' = a software recorder (OBS/PS5/PC/handheld/VR/AR) pushing
+      // RTMP/SRT into Cloudflare Stream. It must survive round-tripping or the
+      // session would be mislabelled as a camera broadcast on every device.
+      const liveSource = ['screen', 'external'].includes(requestedSource) ? requestedSource : 'camera';
       const liveContentId = String(clean.contentId || clean.liveContentId || clean.id || '').slice(0, 64);
       const liveThumbnail = String(clean.thumbnail || clean.liveThumbnail || '').slice(0, 1000);
+      const liveHlsUrl = String(clean.hlsUrl || '').slice(0, 1000);
 
       if (starting) {
         if (!liveContentId) {
@@ -8282,6 +8335,9 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
           chunks: [],
           chunkBytes: 0,
           mediaUrl: '',
+          // Viewers pick the adaptive HLS feed directly (StreamPlayer) instead
+          // of the in-app WebSocket relay for external broadcasts.
+          hlsUrl: liveHlsUrl,
         };
         try {
           await writeLiveSession(liveContentId, session);
@@ -9600,7 +9656,7 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
         const groups = [];
         for (const id of ids.slice(0, 100)) {
           const g = await readGroup(id);
-          if (g) groups.push({ id: g.id, name: g.name, avatar: g.avatar || '', description: g.description || '', leaderId: g.leaderId, coLeaders: g.coLeaders || [], members: g.members || [], settings: g.settings || { replyPermission: 'all' }, archived: !!g.archived, clearedAt: g.clearedAt || 0, createdAt: g.createdAt });
+          if (g) groups.push({ id: g.id, name: g.name, avatar: g.avatar || '', description: g.description || '', leaderId: g.leaderId, coLeaders: g.coLeaders || [], members: g.members || [], settings: g.settings || { replyPermission: 'all' }, archived: !!g.archived, clearedAt: g.clearedAt || 0, createdAt: g.createdAt, lastMessageAt: Number(g.lastMessageAt) || 0, lastMessage: String(g.lastMessage || '') });
         }
         return json({ data: { groups }, error: null }, 200, cors);
       }
@@ -9843,6 +9899,13 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
               await kv.put(idxKey, JSON.stringify(list.slice(-300)));
             }
           } catch {}
+          // Conversation-level recency: without this the group list can only
+          // sort alphabetically and a new message never lifts the group up.
+          try {
+            group.lastMessageAt = Date.now();
+            group.lastMessage = type === 'text' ? String(text || '').slice(0, 200) : (String(clean.fileName || '') || 'Attachment').slice(0, 200);
+            await writeGroup(group);
+          } catch { /* recency metadata is best-effort */ }
           return json({ data: { id: msg.id }, error: null }, 200, cors);
         }
 

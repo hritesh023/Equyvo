@@ -696,11 +696,33 @@ export const api = {
   // this device's localStorage. `source` is the consent-based capture the
   // broadcaster chose: 'camera' (getUserMedia) or 'screen' (getDisplayMedia,
   // with the OS/system picker doing the permission check).
-  liveStart: (data: { contentId?: string; title?: string; description?: string; thumbnail?: string; source?: 'camera' | 'screen'; relay?: boolean } = {}) =>
+  liveStart: (data: { contentId?: string; title?: string; description?: string; thumbnail?: string; source?: 'camera' | 'screen' | 'external'; relay?: boolean; hlsUrl?: string } = {}) =>
     request<{ data: { live: boolean; liveAt: string | null; sessionId?: string }; error: null }>('/live/start', {
       method: 'POST',
       body: JSON.stringify(data),
     }),
+
+  // Cloudflare Stream live input — the bridge for ANY external software
+  // recorder (OBS, PS5/capture card, PC, handheld, VR/AR). Returns RTMP/SRT
+  // publish credentials plus the HLS URL viewers play in Equyvo.
+  streamConfig: () =>
+    request<{ data: { configured: boolean }; error: null }>('/stream/config'),
+  streamLiveInput: (data: { contentId?: string; name?: string; lowLatency?: boolean } = {}) =>
+    request<{ data: {
+      uid: string; hlsUrl: string; dashUrl: string; rtmpUrl: string; streamKey: string;
+      srtUrl: string; srtPassphrase: string; webRtcPublishUrl: string; lowLatency: boolean;
+    }; error: null }>('/stream/live-input', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  streamLiveStatus: (contentId: string) =>
+    request<{ data: { uid: string; hlsUrl: string; dashUrl: string; status: string } | null; error: null }>(
+      `/stream/live-input?contentId=${encodeURIComponent(contentId)}`,
+    ),
+  streamLiveInputStop: (uid: string) =>
+    request<{ data: { ok: boolean }; error: null }>(
+      `/stream/live-input?uid=${encodeURIComponent(uid)}`, { method: 'DELETE' },
+    ),
 
   // Progressive upload for a live session (YouTube-style). Each chunk is
   // validated server-side (auth, session ownership, moderation, caps) before

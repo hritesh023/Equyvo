@@ -72,6 +72,10 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
   const [isSearching, setIsSearching] = useState(false);
   const [people, setPeople] = useState<Array<{ id: string; username?: string; name?: string; avatar?: string; bio?: string; verified?: boolean }>>([]);
   const [userAvatarByName, setUserAvatarByName] = useState<Record<string, string>>({});
+  // visualViewport.height shrinks when the on-screen keyboard opens (the app
+  // uses interactive-widget=overlays-content), so the history list is sized to
+  // the space that is actually visible and stays scrollable above the keyboard.
+  const [visibleHeight, setVisibleHeight] = useState(() => typeof window === 'undefined' ? 0 : window.innerHeight);
   
   const inputRef = useRef<HTMLInputElement>(null);
   const longPressTimerRef = useRef<number | null>(null);
@@ -170,17 +174,49 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
     };
   }, [query, generateSuggestions, trackSearchEvent]);
 
-  // Close dropdown when clicking outside
+  // Keep the suggestion surface sized to the visual viewport. When the mobile
+  // keyboard opens, visualViewport shrinks and the list shrinks with it —
+  // older history remains reachable by scrolling instead of being buried
+  // underneath the keyboard.
   useEffect(() => {
-    const handleClickOutside = (event: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+    const update = () => {
+      const vv = (window as any).visualViewport;
+      setVisibleHeight(Math.max(240, Math.round(vv?.height || window.innerHeight)));
+    };
+    update();
+    const vv = (window as any).visualViewport;
+    if (vv?.addEventListener) {
+      vv.addEventListener('resize', update);
+      vv.addEventListener('scroll', update);
+    }
+    window.addEventListener('resize', update);
+    return () => {
+      if (vv?.removeEventListener) {
+        vv.removeEventListener('resize', update);
+        vv.removeEventListener('scroll', update);
+      }
+      window.removeEventListener('resize', update);
+    };
+  }, []);
+
+  // Google/YouTube style: tapping anywhere outside the field first dismisses
+  // the keyboard (blur) while the scrollable history stays on screen. A second
+  // tap outside closes the list.
+  useEffect(() => {
+    const handleOutside = (event: Event) => {
+      const target = event.target as Node;
+      if (dropdownRef.current?.contains(target)) return;
+      if (document.activeElement === inputRef.current) {
+        inputRef.current?.blur();
+      } else {
         setIsOpen(false);
         setSelectedIndex(-1);
       }
     };
-
-    document.addEventListener('mousedown', handleClickOutside);
-    return () => document.removeEventListener('mousedown', handleClickOutside);
+    // pointerdown covers mouse, pen and touch — registering touchstart too
+    // would double-fire and close the list on the very first tap.
+    document.addEventListener('pointerdown', handleOutside);
+    return () => document.removeEventListener('pointerdown', handleOutside);
   }, []);
 
   // Group suggestions by type for better organization
@@ -277,10 +313,9 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
   };
 
   const handleInputBlur = () => {
-    // Don't immediately close to allow clicking on suggestions
-    setTimeout(() => {
-      setIsOpen(false);
-    }, 150);
+    // Dismissing the keyboard must NOT destroy the history list. Google and
+    // YouTube keep the recent searches visible and scrollable after blur.
+    // The list closes on an outside tap or when a suggestion is chosen.
   };
 
   // Resolve a typed query to a real account. Uses already-loaded people first,
@@ -302,6 +337,8 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
     const searchQuery = query.trim();
     if (!searchQuery) return;
     setIsSearching(true);
+    // Dismiss the on-screen keyboard as soon as the search is executed.
+    inputRef.current?.blur();
     trackSearchEvent(searchQuery, 'search_executed');
 
     // Resolve a person match first so we can record the account avatar alongside
@@ -343,8 +380,17 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
     setQuery(suggestion.label);
     setIsOpen(false);
     setSelectedIndex(-1);
+    // Hiding the keyboard on selection matches the native search experience.
+    inputRef.current?.blur();
     trackSearchEvent(suggestion.label, 'suggestion_clicked');
-    saveSearch(suggestion.label, undefined, suggestion.metadata ? { userId: suggestion.metadata.userId, avatar: suggestion.metadata.avatar, username: suggestion.metadata.username } : undefined);
+    // A recent search already has its real timestamp. Re-saving it would forge
+    // a new "just now" time and destroy the actual history time.
+    saveSearch(
+      suggestion.label,
+      undefined,
+      suggestion.metadata ? { userId: suggestion.metadata.userId, avatar: suggestion.metadata.avatar, username: suggestion.metadata.username } : undefined,
+      { preserveTimestamp: suggestion.type === 'recent' },
+    );
     
     if (onSearch) {
       onSearch(suggestion.label);
@@ -465,10 +511,17 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
         />
       </div>
 
-      {/* Suggestions Dropdown (inline so it is never clipped and scrolls naturally) */}
+      {/* Suggestions Dropdown — sized to the VISUAL viewport so the full,
+          scrollable history stays above the mobile keyboard. */}
       {isOpen && (
-        <div className="mt-2 bg-background/95 backdrop-blur-lg border border-border/50 rounded-lg shadow-2xl overflow-hidden max-h-[60vh]">
-          <div className="max-h-[60vh] overflow-y-auto overscroll-contain">
+        <div
+          className="mt-2 bg-background/95 backdrop-blur-lg border border-border/50 rounded-lg shadow-2xl overflow-hidden"
+          style={{ maxHeight: Math.max(240, visibleHeight - 140) }}
+        >
+          <div
+            className="overflow-y-auto overscroll-contain"
+            style={{ maxHeight: Math.max(240, visibleHeight - 140), WebkitOverflowScrolling: 'touch' }}
+          >
             {isLoading ? (
               <div className="py-8 text-center text-sm text-muted-foreground">
                 <div className="animate-spin h-4 w-4 border-2 border-primary border-t-transparent rounded-full mx-auto mb-3"></div>

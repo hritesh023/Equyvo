@@ -41,10 +41,29 @@ export interface ChatThread {
   relation: ChatRelation;
   online: boolean;
   lastMessage: string;
+  /** Display-only clock string ("03:45 PM"). NEVER sort by this. */
   timestamp: string;
+  /** Real epoch ms of the newest message — the ONLY conversation sort key. */
+  lastMessageAt?: number;
   unread: number;
   /** Epoch ms after which pulled messages are hidden (Clear chat). */
   clearedAt?: number;
+}
+
+/** Preview shown in the conversation row, matching the bubble content. */
+function messagePreview(m: ChatMessage): string {
+  if (m.type === 'audio') return 'Voice message';
+  if (m.type === 'image') return 'Photo';
+  if (m.type === 'video') return 'Video';
+  if (m.type === 'gif') return 'GIF';
+  if (m.type === 'file') return m.fileName || 'Attachment';
+  return String(m.text || '');
+}
+
+/** WhatsApp-style recency comparator: newest activity first, unread breaks ties. */
+export function compareThreadsByRecency(a: ChatThread, b: ChatThread): number {
+  return (Number(b.lastMessageAt) || 0) - (Number(a.lastMessageAt) || 0)
+    || (Number(b.unread) || 0) - (Number(a.unread) || 0);
 }
 
 const THREADS_KEY = 'equyvo_chat_v2_threads';
@@ -235,6 +254,9 @@ export function ensureThread(peer: { id: string; name: string; avatar?: string; 
     online: !!peer.online,
     lastMessage: '',
     timestamp: nowTime(),
+    // A brand-new contact has no messages yet — keep it at the bottom of the
+    // list until the first message is actually sent/received.
+    lastMessageAt: 0,
     unread: 0,
     clearedAt,
   };
@@ -302,8 +324,11 @@ function appendMessage(msg: ChatMessage): void {
   if (ix >= 0) {
     threads[ix] = {
       ...threads[ix],
-      lastMessage: msg.type === 'text' ? msg.text : msg.type === 'audio' ? 'Voice message' : msg.fileName || 'Attachment',
-      timestamp: msg.timestamp,
+      lastMessage: messagePreview(msg),
+      timestamp: msg.timestamp || nowTime(),
+      // Monotonic: an older message arriving late must never push the chat
+      // back down the list.
+      lastMessageAt: Math.max(Number(threads[ix].lastMessageAt) || 0, Number(msg.createdAt) || Date.now()),
       unread: msg.fromMe ? threads[ix].unread : threads[ix].unread + 1,
     };
     writeThreads(threads);
@@ -479,7 +504,7 @@ export function markMyMessagesSeen(threadId: string): void {
 }
 
 /** Pull server messages for a thread and merge (server wins on id clash). */
-export async function pullThreadMessages(threadId: string): Promise<ChatMessage[]> {
+export async function pullThreadMessages(threadId: string, isActive = false): Promise<ChatMessage[]> {
   try {
     const res = await api.chatMessages(threadId);
     const items = (res as { data?: { messages?: ChatMessage[] } }).data?.messages;
@@ -487,6 +512,9 @@ export async function pullThreadMessages(threadId: string): Promise<ChatMessage[
     const all = readMessages();
     const local = all[threadId] || [];
     const byId = new Map(local.map((m) => [m.id, m]));
+    // Messages that were not already on this device. Their timestamps drive
+    // the conversation's position in the chat list (and the unread badge).
+    const knownIds = new Set(byId.keys());
     for (const s of items) {
       if (s && s.id) {
         const existing = byId.get(String(s.id));
@@ -521,6 +549,31 @@ export async function pullThreadMessages(threadId: string): Promise<ChatMessage[
     const merged = filtered.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).slice(-300);
     all[threadId] = merged;
     writeMessages(all);
+
+    // Recency is message-driven, never based on the locale display string.
+    // A message that just arrived from ANY conversation lifts that thread to
+    // the top, whether or not it is the conversation currently open.
+    const fresh = merged.filter((m) => m && m.id && !knownIds.has(m.id));
+    if (fresh.length) {
+      const newest = fresh.reduce((best, m) =>
+        (Number(m.createdAt) || 0) > (Number(best.createdAt) || 0) ? m : best, fresh[0]);
+      const threads = readThreads();
+      const ix = threads.findIndex((t) => t.id === threadId);
+      if (ix >= 0) {
+        const additions = fresh.filter((m) => !m.fromMe).length;
+        threads[ix] = {
+          ...threads[ix],
+          lastMessage: messagePreview(newest),
+          timestamp: newest.timestamp || nowTime(),
+          lastMessageAt: Math.max(
+            Number(threads[ix].lastMessageAt) || 0,
+            Number(newest.createdAt) || 0,
+          ),
+          unread: (Number(threads[ix].unread) || 0) + (isActive ? 0 : additions),
+        };
+        writeThreads(threads);
+      }
+    }
     emitChatUpdated(threadId);
     return merged;
   } catch {
@@ -601,4 +654,34 @@ export function threadsByRelation(relation: 'followers' | 'following'): ChatThre
     return all.filter((t) => t.relation === 'follower' || t.relation === 'mutual');
   }
   return all.filter((t) => t.relation === 'following' || t.relation === 'mutual');
+}
+
+let allPullRunning = false;
+/**
+ * Poll EVERY conversation (not just the open one) so a message arriving in a
+ * background chat updates its preview, unread badge and sort position — the
+ * WhatsApp/Instagram behaviour. Single-flight so overlapping ticks/tabs never
+ * stampede the API.
+ */
+export async function pullAllThreadActivity(activeId?: string | null): Promise<void> {
+  if (allPullRunning) return;
+  allPullRunning = true;
+  try {
+    const ids = readThreads()
+      .map((t) => t.id)
+      .filter(Boolean)
+      .slice(0, 150);
+    // Small batches keep a large chat list responsive on mobile networks.
+    for (let i = 0; i < ids.length; i += 6) {
+      await Promise.all(ids.slice(i, i + 6).map((id) => pullThreadMessages(id, id === activeId)));
+    }
+  } finally {
+    allPullRunning = false;
+  }
+}
+
+/** Derive a group's newest-message time from local messages (fallback when the
+ * server does not yet expose lastMessageAt for a legacy group). */
+export function groupLastMessageAt(messages: { createdAt?: number }[]): number {
+  return messages.reduce((max, m) => Math.max(max, Number(m?.createdAt) || 0), 0);
 }
