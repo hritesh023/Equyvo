@@ -661,6 +661,27 @@ const FullscreenViewer: React.FC<FullscreenViewerProps> = ({
   // replaced the whole fullscreen viewer with "This section couldn't load".
   useEffect(() => { setLiveEnded(false); }, [fallbackVideoSrc]);
 
+  // External-recorder broadcasts carry their HLS URL on the server-side live
+  // SESSION, not on the feed post (which every device caches). Resolve it so
+  // viewers on ANY device get the adaptive Cloudflare Stream player instead
+  // of an empty "recording in progress" placeholder.
+  const [liveHlsUrl, setLiveHlsUrl] = useState('');
+  useEffect(() => {
+    const inline = String((actualContent as any)?.hlsUrl || '');
+    setLiveHlsUrl(inline);
+    if (!isLiveStream || inline.startsWith('http')) return;
+    const a = actualContent as any;
+    const id = String(a?.contentId || a?.liveContentId || a?.id || a?.videoId || a?.imageId || '');
+    if (!id || id === 'unknown') return;
+    let cancelled = false;
+    void api.liveSession(id).then((res: any) => {
+      if (cancelled || res?.error) return;
+      const url = String(res?.data?.session?.hlsUrl || '');
+      if (url.startsWith('http')) setLiveHlsUrl(url);
+    }).catch(() => { /* no session yet — keep the existing player path */ });
+    return () => { cancelled = true; };
+  }, [isLiveStream, (actualContent as any)?.id, (actualContent as any)?.contentId, (actualContent as any)?.videoId]);
+
   // Explicit autoplay kick. `autoPlay` alone is unreliable when the element is
   // remounted after a retry or opened from Profile, where the muted state can
   // change around mount. Re-assert play whenever the source actually changes.
@@ -1771,9 +1792,9 @@ const FullscreenViewer: React.FC<FullscreenViewerProps> = ({
             handleVideoTap(e);
           }}
         >
-          {String((actualContent as any)?.hlsUrl || '').startsWith('http') ? (
+          {liveHlsUrl.startsWith('http') ? (
             <StreamPlayer
-              src={String((actualContent as any).hlsUrl)}
+              src={liveHlsUrl}
               poster={String(actualContent?.thumbnail || actualContent?.image || '')}
               lowLatency={(actualContent as any)?.lowLatency !== false}
               onEnded={() => setLiveEnded(true)}
@@ -1835,6 +1856,17 @@ const FullscreenViewer: React.FC<FullscreenViewerProps> = ({
                 }
               }}
             />
+          ) : isLiveStream && effectiveLive && (actualContent as any)?.source === 'external' ? (
+            // The recorder has not pushed its first frame yet — say exactly
+            // that instead of pretending a screen share is in progress.
+            <div className="absolute inset-0 flex items-center justify-center bg-black px-6 text-center text-white">
+              <div>
+                <p className="text-lg font-semibold">Waiting for the external recorder</p>
+                <p className="mt-2 text-sm text-white/70">
+                  The creator is connecting a software recorder (OBS, console, PC or VR/AR). The live video will start here as soon as it connects.
+                </p>
+              </div>
+            </div>
           ) : isLiveStream && effectiveLive && (actualContent as any)?.relay === false ? (
             // Native screen capture has no live stream to relay. Be honest
             // about it instead of leaving viewers on an empty player.
