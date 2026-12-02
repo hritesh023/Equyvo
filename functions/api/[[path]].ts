@@ -8145,34 +8145,6 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
         status: result?.status || 'unknown',
       }, error: null }, 200, cors);
     }
-    if (path === '/api/stream/live-input' && method === 'DELETE') {
-      const actor = await getActor(request, env);
-      const denied = actorResponse(actor, env, cors);
-      if (denied) return denied;
-      const uid = String(url.searchParams.get('uid') || '').slice(0, 64);
-      if (!uid) return json({ error: 'Missing stream id.' }, 400, cors);
-      try {
-        const storedRaw = await kv.get('stream:live:' + uid);
-        const stored = storedRaw ? JSON.parse(storedRaw) : null;
-        if (stored && stored.ownerId && stored.ownerId !== actor.id) {
-          return json({ error: 'Forbidden' }, 403, cors);
-        }
-        if (streamConfigured) {
-          const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${env.CF_ACCOUNT_ID}/stream/live_inputs/${encodeURIComponent(uid)}`, {
-            method: 'PATCH',
-            headers: { Authorization: `Bearer ${env.STREAM_API_TOKEN}`, 'Content-Type': 'application/json' },
-            body: JSON.stringify({ enabled: false }),
-            signal: AbortSignal.timeout(8000),
-          });
-          if (!r.ok) return json({ error: 'Could not stop the external recorder input.' }, 502, cors);
-        }
-        await kv.delete('stream:live:' + uid);
-        return json({ data: { ok: true }, error: null }, 200, cors);
-      } catch {
-        return json({ error: 'Could not stop the external recorder input.' }, 502, cors);
-      }
-    }
-
     // ── STORAGE GUARD CONTROL (Contabo → Cloudflare shift) ──────────────────
     // A monitor/cron on the VPS pushes disk/RAM usage here. When either exceeds
     // 65%, all best-effort Contabo brain calls are skipped and Equyvo runs on
@@ -8305,13 +8277,9 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
       // whose system picker IS the permission check). The server records what
       // the client reports — it never invents or bypasses capture consent.
       const requestedSource = String(clean.source || 'camera').toLowerCase();
-      // 'external' = a software recorder (OBS/PS5/PC/handheld/VR/AR) pushing
-      // RTMP/SRT into Cloudflare Stream. It must survive round-tripping or the
-      // session would be mislabelled as a camera broadcast on every device.
-      const liveSource = ['screen', 'external'].includes(requestedSource) ? requestedSource : 'camera';
+      const liveSource = requestedSource === 'screen' ? 'screen' : 'camera';
       const liveContentId = String(clean.contentId || clean.liveContentId || clean.id || '').slice(0, 64);
       const liveThumbnail = String(clean.thumbnail || clean.liveThumbnail || '').slice(0, 1000);
-      const liveHlsUrl = String(clean.hlsUrl || '').slice(0, 1000);
 
       if (starting) {
         if (!liveContentId) {
@@ -8335,9 +8303,6 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
           chunks: [],
           chunkBytes: 0,
           mediaUrl: '',
-          // Viewers pick the adaptive HLS feed directly (StreamPlayer) instead
-          // of the in-app WebSocket relay for external broadcasts.
-          hlsUrl: liveHlsUrl,
         };
         try {
           await writeLiveSession(liveContentId, session);

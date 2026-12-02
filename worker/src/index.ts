@@ -918,9 +918,7 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Pr
       const starting = path === '/api/live/start';
       const clean = sanitizeBody(raw || {});
       const contentId = String(clean.contentId || clean.liveContentId || clean.id || '').slice(0, 64);
-      const requestedSource = String(clean.source || 'camera').toLowerCase();
-      const source = ['screen', 'external'].includes(requestedSource) ? requestedSource : 'camera';
-      const hlsUrl = String(clean.hlsUrl || '').slice(0, 1000);
+      const source = String(clean.source || 'camera').toLowerCase() === 'screen' ? 'screen' : 'camera';
       const title = String(clean.title || '').trim().slice(0, 160);
       const description = String(clean.description || '').slice(0, 5000);
       const thumbnail = String(clean.thumbnail || '').slice(0, 1000);
@@ -931,7 +929,7 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Pr
             id: contentId, ownerId: (actor as any).id, source,
             relay: clean.relay !== false, title, description, thumbnail,
             status: 'live', startedAt: new Date().toISOString(), endedAt: null,
-            duration: 0, chunks: [], chunkBytes: 0, mediaUrl: '', hlsUrl,
+            duration: 0, chunks: [], chunkBytes: 0, mediaUrl: '',
           });
         } catch {
           return respondError('Could not create a live session on the server. Nothing was broadcast.', 500);
