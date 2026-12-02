@@ -743,6 +743,13 @@ const CreatePage = () => {
   const liveScreenPipVideoRef = useRef<HTMLVideoElement | null>(null);
   const liveScreenPipAudioRef = useRef<AudioContext | null>(null);
   const liveRawScreenRef = useRef<MediaStream | null>(null);
+  // Camera feed shown in the studio window and recorded alongside a native
+  // screen recording (the OS recorder only sees the screen, not our camera).
+  const [liveCameraPreviewStream, setLiveCameraPreviewStream] = useState<MediaStream | null>(null);
+  const liveCameraPreviewRef = useRef<HTMLVideoElement | null>(null);
+  const liveExtraCameraStreamRef = useRef<MediaStream | null>(null);
+  const liveExtraCameraRecorderRef = useRef<MediaRecorder | null>(null);
+  const liveExtraCameraChunksRef = useRef<Blob[]>([]);
   const liveMainFacingRef = useRef<'user' | 'environment'>('user');
   const livePipFacingRef = useRef<'user' | 'environment' | null>(null);
   // Pre-live camera mirror inside the studio, matching the Camera capture tab.
@@ -853,6 +860,7 @@ const CreatePage = () => {
     try { liveRelayRef.current?.close(); } catch { /* ignore */ }
     liveRelayRef.current = null;
     releaseScreenPip();
+    releaseExtraCamera();
     liveStreamRef.current = null;
     liveRecorderRef.current = null;
     liveActiveRef.current = false;
@@ -866,6 +874,16 @@ const CreatePage = () => {
     try { el.srcObject = isRecording ? (stream || null) : null; } catch { /* ignore */ }
     return () => { try { el.srcObject = null; } catch { /* ignore */ } };
   }, [isRecording, stream, liveStudioMinimized]);
+
+  // Mirror the device camera in its own studio window so the person recording
+  // can see themselves while sharing their screen.
+  useEffect(() => {
+    const el = liveCameraPreviewRef.current;
+    if (!el) return;
+    try { el.srcObject = liveCameraPreviewStream; } catch { /* ignore */ }
+    if (liveCameraPreviewStream) { try { void el.play().catch(() => {}); } catch { /* ignore */ } }
+    return () => { try { el.srcObject = null; } catch { /* ignore */ } };
+  }, [liveCameraPreviewStream, isRecording, liveStudioMinimized]);
 
   /** Studio mirror preview — a real camera feed, not a placeholder. */
   const stopLivePreview = useCallback(() => {
@@ -1072,6 +1090,132 @@ const CreatePage = () => {
     } catch { /* video PiP still works without mixed audio */ }
     return composed;
   }, [ensureLiveCamera]);
+
+  /** Open the device camera for a native screen recording and record it in
+   *  parallel, so it can be added to the saved video afterwards. */
+  const startExtraCameraRecording = async () => {
+    if (!liveScreenPip || !navigator.mediaDevices?.getUserMedia) return;
+    try {
+      const ms = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: 'user' }, width: { ideal: 640 }, height: { ideal: 360 } },
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
+      liveExtraCameraStreamRef.current = ms;
+      setLiveCameraPreviewStream(ms);
+      liveExtraCameraChunksRef.current = [];
+      const rec = startRecorder(ms, 1000);
+      rec.ondataavailable = (event) => {
+        if (event.data && event.data.size > 0) liveExtraCameraChunksRef.current.push(event.data);
+      };
+      liveExtraCameraRecorderRef.current = rec;
+    } catch {
+      showError('Could not add your camera — continuing with the screen only.');
+    }
+  };
+
+  function releaseExtraCamera() {
+    try {
+      if (liveExtraCameraRecorderRef.current && liveExtraCameraRecorderRef.current.state !== 'inactive') {
+        liveExtraCameraRecorderRef.current.stop();
+      }
+    } catch { /* ignore */ }
+    liveExtraCameraRecorderRef.current = null;
+    try { liveExtraCameraStreamRef.current?.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
+    liveExtraCameraStreamRef.current = null;
+    setLiveCameraPreviewStream(null);
+  }
+
+  /** Add the separately recorded camera into the screen recording so the
+   *  saved replay shows both. Never fails the publish: returns the original
+   *  screen recording if combining is not possible on this device. */
+  const composeRecordingsWithCamera = async (screenBlob: Blob): Promise<Blob> => {
+    const chunks = liveExtraCameraChunksRef.current.slice();
+    if (!chunks.length) return screenBlob;
+    let screenUrl = '';
+    let cameraUrl = '';
+    try {
+      const cameraBlob = new Blob(chunks, { type: (chunks[0] as Blob).type || 'video/webm' });
+      screenUrl = URL.createObjectURL(screenBlob);
+      cameraUrl = URL.createObjectURL(cameraBlob);
+      const waitReady = (v: HTMLVideoElement) => new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(() => reject(new Error('media timeout')), 10000);
+        v.onloadeddata = () => { clearTimeout(timer); resolve(); };
+        v.onerror = () => { clearTimeout(timer); reject(new Error('media error')); };
+      });
+      const screenVideo = document.createElement('video');
+      screenVideo.src = screenUrl; screenVideo.muted = true; screenVideo.playsInline = true; screenVideo.preload = 'auto';
+      const camVideo = document.createElement('video');
+      camVideo.src = cameraUrl; camVideo.muted = true; camVideo.playsInline = true; camVideo.preload = 'auto';
+      await Promise.all([waitReady(screenVideo), waitReady(camVideo)]);
+
+      const canvas = document.createElement('canvas');
+      canvas.width = 1280; canvas.height = 720;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('canvas unavailable');
+      const W = canvas.width; const H = canvas.height;
+      const draw = () => {
+        ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+        if (screenVideo.videoWidth) {
+          const s = Math.min(W / screenVideo.videoWidth, H / screenVideo.videoHeight);
+          const dw = screenVideo.videoWidth * s; const dh = screenVideo.videoHeight * s;
+          ctx.drawImage(screenVideo, (W - dw) / 2, (H - dh) / 2, dw, dh);
+        }
+        if (camVideo.videoWidth) {
+          const pw = Math.round(W * 0.24);
+          const ph = Math.round(pw * (camVideo.videoHeight / camVideo.videoWidth));
+          const px = Math.round(W * 0.03); const py = H - ph - Math.round(H * 0.04);
+          ctx.save(); ctx.beginPath();
+          if (typeof ctx.roundRect === 'function') ctx.roundRect(px, py, pw, ph, 18);
+          else ctx.rect(px, py, pw, ph);
+          ctx.clip(); ctx.drawImage(camVideo, px, py, pw, ph); ctx.restore();
+          ctx.strokeStyle = 'rgba(255,255,255,0.9)'; ctx.lineWidth = 4; ctx.strokeRect(px, py, pw, ph);
+        }
+      };
+      draw();
+      const timer = setInterval(draw, 33);
+      const composed = canvas.captureStream(30);
+
+      // Keep the camera microphone in the final video (screen audio is
+      // preserved by the original recorder where the platform provides it).
+      let audioTracks: MediaStreamTrack[] = [];
+      try {
+        const Ctx = (window as any).AudioContext || (window as any).webkitAudioContext;
+        const cameraAudio = (liveExtraCameraStreamRef.current?.getAudioTracks() || []).filter((t) => t.readyState === 'live');
+        if (Ctx && cameraAudio.length) {
+          const ac: AudioContext = new Ctx();
+          const dest = ac.createMediaStreamDestination();
+          ac.createMediaStreamSource(new MediaStream(cameraAudio)).connect(dest);
+          audioTracks = dest.stream.getAudioTracks();
+        }
+      } catch { /* video is still usable without camera audio */ }
+
+      const mime = pickRecorderMime() || 'video/webm';
+      const rec = new MediaRecorder(new MediaStream([...composed.getVideoTracks(), ...audioTracks]), { mimeType: mime });
+      const out: Blob[] = [];
+      const done = new Promise<Blob>((resolve) => {
+        rec.ondataavailable = (e) => { if (e.data && e.data.size > 0) out.push(e.data); };
+        rec.onstop = () => resolve(new Blob(out, { type: mime.split(';')[0] }));
+      });
+      rec.start(1000);
+      try { await screenVideo.play(); } catch { /* ignore */ }
+      try { await camVideo.play(); } catch { /* ignore */ }
+      await new Promise<void>((resolve) => {
+        const check = setInterval(() => {
+          if (screenVideo.ended && camVideo.ended) { clearInterval(check); resolve(); }
+        }, 200);
+        setTimeout(() => { clearInterval(check); resolve(); }, 10 * 60 * 1000);
+      });
+      rec.stop();
+      const result = await done;
+      clearInterval(timer);
+      return result.size > 0 ? result : screenBlob;
+    } catch {
+      return screenBlob;
+    } finally {
+      try { if (screenUrl) URL.revokeObjectURL(screenUrl); } catch { /* ignore */ }
+      try { if (cameraUrl) URL.revokeObjectURL(cameraUrl); } catch { /* ignore */ }
+    }
+  };
 
   function releaseScreenPip() {
     if (liveCompositeRafRef.current != null) {
@@ -3106,6 +3250,7 @@ const CreatePage = () => {
     releaseScreenPip();
     try { liveRawScreenRef.current?.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
     liveRawScreenRef.current = null;
+    releaseExtraCamera();
     releaseLiveCameras();
   };
 
@@ -3334,6 +3479,9 @@ const CreatePage = () => {
           );
           return;
         }
+        // The OS records the screen; record the camera separately so it can
+        // be added into the saved video alongside the screen.
+        await startExtraCameraRecording();
         const thumb = await uploadLiveCover();
         // Native capture yields a file, not a live JS stream: no real-time relay.
         await commitLiveStart('screen', thumb, false);
@@ -3342,7 +3490,9 @@ const CreatePage = () => {
         setIsRecording(true);
         recordingStartRef.current = Date.now();
         setIsUploading(false);
-        deferredSuccess('Screen live stream started — your device is recording only what you selected.');
+        deferredSuccess(liveScreenPip && liveExtraCameraStreamRef.current
+          ? 'Screen live stream started — your camera is being added alongside the screen.'
+          : 'Screen live stream started — your device is recording only what you selected.');
       } catch (err) {
         try { await stopNativeScreenRecording().catch(() => {}); } catch { /* ignore */ }
         liveActiveRef.current = false;
@@ -3476,6 +3626,10 @@ const CreatePage = () => {
       }
       setStream(mediaStream);
       liveStreamRef.current = mediaStream;
+      // Show the same camera feed in the studio window when it was added.
+      if (isScreen && liveScreenPip && liveCameraStreamsRef.current.user) {
+        setLiveCameraPreviewStream(liveCameraStreamsRef.current.user);
+      }
 
       if (isScreen) {
         // A user stopping from the browser's "Stop sharing" chip must end the
@@ -3684,6 +3838,9 @@ const CreatePage = () => {
       setLiveCommentsPanelOpen(false);
       setLiveStudioMinimized(false);
       stopLivePreview();
+      // Stop the parallel camera recording; its saved chunks are added to the
+      // screen replay below. The preview window closes with the studio.
+      releaseExtraCamera();
       void (async () => {
         let saved = false;
         try {
@@ -3693,7 +3850,8 @@ const CreatePage = () => {
               (result.error ? ': ' + result.error : '.') + ' The live session has ended.');
           } else {
             const blob = await nativeRecordingToBlob(result.url);
-            await handleSaveRecording(blob, contentId);
+            const finalBlob = await composeRecordingsWithCamera(blob);
+            await handleSaveRecording(finalBlob, contentId);
             saved = true;
           }
         } catch (e) {
@@ -4596,6 +4754,23 @@ const CreatePage = () => {
                 <p className="max-w-xs text-center text-xs text-white/50">Allow camera and microphone access if your device asks.</p>
               </>
             )}
+          </div>
+        )}
+        {/* Small camera window shown while sharing a screen so the broadcaster
+            can see themselves. The same feed is added to the saved video. */}
+        {isScreenLive && liveScreenPip && !livePreparing && (
+          <div className="absolute bottom-28 left-4 z-[28] w-36 overflow-hidden rounded-2xl border-2 border-white/80 bg-black shadow-xl sm:w-48">
+            <video
+              ref={liveCameraPreviewRef}
+              autoPlay
+              muted
+              playsInline
+              className="aspect-video w-full bg-black object-cover"
+              style={{ transform: 'scaleX(-1)' }}
+            />
+            <span className="block bg-black/70 px-2 py-1 text-center text-[10px] font-medium text-white/90">
+              Your camera
+            </span>
           </div>
         )}
         {/* Tap-to-swap hit area matches the PiP rectangle drawn into the canvas
