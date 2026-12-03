@@ -121,6 +121,19 @@ input, textarea, [contenteditable="true"], select {
 [data-equyvo-zoom-target="true"] {
   transform-origin: center center;
 }
+/* During a slow touch swipe the current and neighbouring pages sit side by
+   side so the next page follows the finger. Removed the instant the finger
+   lifts, so only ONE page ever occupies the viewport afterwards. */
+.equyvo-zoom-surface.equyvo-swipe-deck {
+  display: flex !important;
+  align-items: stretch;
+  width: 100%;
+  min-height: 100%;
+}
+.equyvo-swipe-deck > [data-equyvo-page] {
+  height: 100%;
+  overflow: hidden;
+}
 html.cap-native {
   /* App: floors still guarantee "never 0", whatever the OS/WebView/Capacitor
      report (all three proved unreliable on curved devices) — but native
