@@ -9,6 +9,7 @@ import android.os.Build;
 import android.os.IBinder;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.Surface;
 import android.view.SurfaceHolder;
 import android.view.SurfaceView;
 import android.view.View;
@@ -148,16 +149,28 @@ public class LiveOverlayService extends Service {
     private void openCamera(SurfaceHolder holder) {
         try {
             int cameraId = 0;
+            boolean front = false;
             Camera.CameraInfo info = new Camera.CameraInfo();
             for (int i = 0; i < Camera.getNumberOfCameras(); i++) {
                 Camera.getCameraInfo(i, info);
-                if (info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) { cameraId = i; break; }
+                if (info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) {
+                    cameraId = i; front = true; break;
+                }
             }
             camera = Camera.open(cameraId);
             Camera.Parameters params = camera.getParameters();
             params.setPreviewSize(640, 480);
             camera.setParameters(params);
-            camera.setDisplayOrientation(info.orientation);
+            // Upright, correctly oriented LIVE video — the previous raw
+            // sensor angle showed an inverted/rotated image.
+            int degrees = 0;
+            int rotation = windowManager.getDefaultDisplay().getRotation();
+            if (rotation == Surface.ROTATION_90) degrees = 90;
+            else if (rotation == Surface.ROTATION_180) degrees = 180;
+            else if (rotation == Surface.ROTATION_270) degrees = 270;
+            camera.setDisplayOrientation(front
+                    ? (360 - (info.orientation + degrees) % 360) % 360
+                    : (info.orientation + degrees) % 360);
             camera.setPreviewDisplay(holder);
             camera.startPreview();
         } catch (Throwable t) {

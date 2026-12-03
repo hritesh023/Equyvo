@@ -742,6 +742,7 @@ const CreatePage = () => {
   // Screen-share + camera PiP composition resources.
   const liveScreenPipVideoRef = useRef<HTMLVideoElement | null>(null);
   const liveScreenPipAudioRef = useRef<AudioContext | null>(null);
+  const livePipDrawTimerRef = useRef<number | null>(null);
   const liveRawScreenRef = useRef<MediaStream | null>(null);
   // Camera feed shown in the studio window and recorded alongside a native
   // screen recording (the OS recorder only sees the screen, not our camera).
@@ -1087,11 +1088,8 @@ const CreatePage = () => {
       }
       if (camVideo.videoWidth && camVideo.videoHeight && liveCamExpandedRef.current) {
         // Expanded: the camera replaces the screen in the recorded video too.
-        ctx.save();
-        ctx.translate(W, 0);
-        ctx.scale(-1, 1);
+        // Drawn as-is — no flipping, so the recording is never an inverse view.
         ctx.drawImage(camVideo, 0, 0, W, H);
-        ctx.restore();
       } else if (camVideo.videoWidth && camVideo.videoHeight) {
         const pw = Math.round(W * 0.24);
         const ph = Math.round(pw * (camVideo.videoHeight / camVideo.videoWidth));
@@ -1103,18 +1101,21 @@ const CreatePage = () => {
         if (typeof ctx.roundRect === 'function') ctx.roundRect(px, py, pw, ph, 18);
         else ctx.rect(px, py, pw, ph);
         ctx.clip();
-        // Front camera is mirrored only inside its own tile.
-        ctx.translate(2 * px + pw, py);
-        ctx.scale(-1, 1);
-        ctx.drawImage(camVideo, 0, 0, pw, ph);
+        ctx.drawImage(camVideo, px, py, pw, ph);
         ctx.restore();
         ctx.strokeStyle = 'rgba(255,255,255,0.9)';
         ctx.lineWidth = Math.max(3, Math.round(W * 0.004));
         ctx.strokeRect(px, py, pw, ph);
       }
-      liveCompositeRafRef.current = requestAnimationFrame(draw);
     };
     draw();
+    // A timer keeps pushing REAL camera frames even when the screen share has
+    // moved to another app/window and requestAnimationFrame is throttled.
+    // (rAF froze the camera tile into a single still image in that case.)
+    if (livePipDrawTimerRef.current != null) window.clearInterval(livePipDrawTimerRef.current);
+    livePipDrawTimerRef.current = window.setInterval(() => {
+      try { draw(); } catch { /* skip a bad frame */ }
+    }, 40);
 
     const composed = canvas.captureStream(30);
     // Mix screen audio + camera mic into ONE audio track: MediaRecorder and
@@ -1204,8 +1205,7 @@ const CreatePage = () => {
           ctx.drawImage(screenVideo, (W - dw) / 2, (H - dh) / 2, dw, dh);
         }
         if (camVideo.videoWidth && liveCamExpandedRef.current) {
-          ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1);
-          ctx.drawImage(camVideo, 0, 0, W, H); ctx.restore();
+          ctx.drawImage(camVideo, 0, 0, W, H);
         } else if (camVideo.videoWidth) {
           const pw = Math.round(W * 0.24);
           const ph = Math.round(pw * (camVideo.videoHeight / camVideo.videoWidth));
@@ -1266,6 +1266,10 @@ const CreatePage = () => {
   };
 
   function releaseScreenPip() {
+    if (livePipDrawTimerRef.current != null) {
+      try { window.clearInterval(livePipDrawTimerRef.current); } catch { /* ignore */ }
+      livePipDrawTimerRef.current = null;
+    }
     if (liveCompositeRafRef.current != null) {
       try { cancelAnimationFrame(liveCompositeRafRef.current); } catch { /* ignore */ }
       liveCompositeRafRef.current = null;
@@ -4852,7 +4856,6 @@ const CreatePage = () => {
               muted
               playsInline
               className={`w-full bg-black object-cover ${liveCamExpanded ? 'h-full' : 'aspect-video'}`}
-              style={{ transform: 'scaleX(-1)' }}
             />
             <div className="flex items-center justify-between gap-2 bg-black/70 px-2 py-1">
               <span className="text-[10px] font-medium text-white/90">Your camera · drag to move</span>
