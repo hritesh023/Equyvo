@@ -3514,6 +3514,23 @@ const CreatePage = () => {
     setLiveCamOffset({ x: 0, y: 0 });
     liveCamPosRef.current = { x: 0.03, y: 0.72 };
 
+    // Open the camera HERE, while the tap's user gesture is still active.
+    // Calling getUserMedia after an OS screen-consent await is denied by
+    // mobile WebViews — that was why neither the creator nor viewers saw it.
+    if (isScreen && liveScreenPip && mediaDevices?.getUserMedia) {
+      try {
+        if (nativeScreen) {
+          await startExtraCameraRecording();
+        } else {
+          await ensureLiveCamera('user', true);
+          const cam = liveCameraStreamsRef.current.user;
+          if (cam) setLiveCameraPreviewStream(cam);
+        }
+      } catch {
+        showError('Could not add your camera — continuing with the screen only.');
+      }
+    }
+
     // NATIVE SCREEN PATH — Android MediaProjection / iOS ReplayKit. The OS
     // consent dialog is shown first; denial ends the attempt with no upload.
     if (nativeScreen) {
@@ -3527,6 +3544,8 @@ const CreatePage = () => {
           setLivePreparing(false);
           setLiveNativeScreen(false);
           stopFloatingOverlay();
+          releaseExtraCamera();
+          releaseLiveCameras();
           // Surface the real native error (permission denied, foreground
           // service refused, encoder unavailable) instead of a generic guess.
           const reason = e instanceof Error ? e.message : String(e || '');
@@ -3537,9 +3556,8 @@ const CreatePage = () => {
           );
           return;
         }
-        // The OS records the screen; record the camera separately so it can
-        // be added into the saved video alongside the screen.
-        await startExtraCameraRecording();
+        // The camera was opened before the consent prompt; the OS now records
+        // the screen while the camera is recorded in parallel for the replay.
         // Keep the camera window + LIVE badge visible even after the creator
         // leaves Equyvo. The badge itself is hidden from screen capture.
         try {
@@ -3573,6 +3591,8 @@ const CreatePage = () => {
         setIsRecording(false);
         setLiveNativeScreen(false);
         stopFloatingOverlay();
+        releaseExtraCamera();
+        releaseLiveCameras();
         setLiveRelayState('offline');
         setLiveChatOpen(false);
         setLiveCommentsPanelOpen(false);
@@ -4836,7 +4856,7 @@ const CreatePage = () => {
         )}
         {/* Draggable camera window shown while sharing a screen. The same
             window is drawn into the recorded video at the same position. */}
-        {isScreenLive && liveScreenPip && !livePreparing && !liveNativeOverlayActive && (
+        {isScreenLive && liveScreenPip && !livePreparing && (
           <div
             onPointerDown={onCamPointerDown}
             onPointerMove={onCamPointerMove}

@@ -120,8 +120,7 @@ const pageCacheKey = (pathname: string): string => {
 const CachedPageRoutes: React.FC<{
   swipePeekKey?: string | null;
   swipeDir?: 'forward' | 'back';
-  swipeDx?: number;
-}> = ({ swipePeekKey, swipeDir = 'forward', swipeDx = 0 }) => {
+}> = ({ swipePeekKey, swipeDir = 'forward' }) => {
   const location = useLocation();
   const matched = useRoutes(ROUTES);
   const key = pageCacheKey(location.pathname);
@@ -152,14 +151,14 @@ const CachedPageRoutes: React.FC<{
         </div>
       ))}
       {isRedirect && matched}
-      {/* The neighbour is an absolutely positioned overlay: it slides in
-          from the edge while the current page slides out, so both stay
-          joined together without changing the live page's layout. */}
+      {/* The neighbour is parked one full page to the side; the SURFACE's
+          finger translation brings it in, so both pages stay exactly
+          adjacent (no double transform, no overlap). */}
       {peekPath && (
         <div
           className="equyvo-swipe-peek"
           data-equyvo-page={swipePeekKey}
-          style={{ transform: `translateX(calc(${swipeDir === 'back' ? '-100%' : '100%'} + ${swipeDx}px))` }}
+          style={{ transform: `translateX(${swipeDir === 'back' ? '-100%' : '100%'})` }}
         >
           {cache.find((e) => e.key === swipePeekKey)?.node || (
             <div className="flex h-full w-full items-center justify-center bg-background text-sm text-muted-foreground">
@@ -381,15 +380,8 @@ const AppContent = () => {
         zs.style.transition = 'none';
         zs.style.transform = (swipeOriginalTransformRef.current || '') + ' translateX(' + clamped + 'px)';
       }
-      // Move the neighbour overlay in lockstep; it never touches the live
-      // page's layout, so no page can zoom, reflow or reload.
-      try {
-        const peekEl = document.querySelector('.equyvo-swipe-peek') as HTMLElement | null;
-        if (peekEl) {
-          const side = swipePeekRef.current?.dir === 'back' ? '-100%' : '100%';
-          peekEl.style.transform = `translateX(calc(${side} + ${clamped}px))`;
-        }
-      } catch { /* ignore */ }
+      // The neighbour stays parked one page to the side inside the surface;
+      // the surface's translation alone produces the joined page motion.
     }
   };
 
@@ -675,7 +667,7 @@ const AppContent = () => {
         <ErrorBoundary>
          <div className={`equyvo-zoom-surface ${slideClass}`} data-equyvo-zoom-surface="true">
          <Suspense fallback={<RouteFallback />}>
-          <CachedPageRoutes swipePeekKey={swipePeek?.key || null} swipeDir={swipePeek?.dir} swipeDx={swipeDxRef.current} />
+          <CachedPageRoutes swipePeekKey={swipePeek?.key || null} swipeDir={swipePeek?.dir} />
           </Suspense>
          </div>
         </ErrorBoundary>
