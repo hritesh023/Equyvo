@@ -1,6 +1,8 @@
 package com.equyvo.app;
 
 import android.content.Intent;
+import android.net.Uri;
+import android.provider.Settings;
 import android.graphics.Rect;
 import android.os.Build;
 import android.os.Bundle;
@@ -232,6 +234,51 @@ public class MainActivity extends BridgeActivity {
      * so no Equyvo screen ever leaks into the broadcaster's video.
      */
     public class LiveBridge {
+        /** True when Android allows windows that stay visible outside Equyvo. */
+        @android.webkit.JavascriptInterface
+        public boolean canFloat() {
+            try {
+                return Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(MainActivity.this);
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+
+        /** Open Android's "display over other apps" settings for this app. */
+        @android.webkit.JavascriptInterface
+        public void requestFloatPermission() {
+            try {
+                Intent i = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:" + getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Throwable ignored) {}
+        }
+
+        /** Show the draggable camera window and the secure LIVE badge. */
+        @android.webkit.JavascriptInterface
+        public boolean startFloat(final boolean withCamera) {
+            if (!canFloat()) return false;
+            runOnUiThread(() -> {
+                try {
+                    Intent i = new Intent(MainActivity.this, LiveOverlayService.class);
+                    i.putExtra("withCamera", withCamera);
+                    startService(i);
+                } catch (Throwable ignored) {}
+            });
+            return true;
+        }
+
+        @android.webkit.JavascriptInterface
+        public void stopFloat() {
+            try {
+                Intent i = new Intent(MainActivity.this, LiveOverlayService.class);
+                i.setAction(LiveOverlayService.ACTION_STOP);
+                startService(i);
+                stopService(i);
+            } catch (Throwable ignored) {}
+        }
+
         @android.webkit.JavascriptInterface
         public void setSecure(final boolean secure) {
             runOnUiThread(() -> {

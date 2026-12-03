@@ -750,6 +750,40 @@ const CreatePage = () => {
   const liveExtraCameraStreamRef = useRef<MediaStream | null>(null);
   const liveExtraCameraRecorderRef = useRef<MediaRecorder | null>(null);
   const liveExtraCameraChunksRef = useRef<Blob[]>([]);
+  const [liveNativeOverlayActive, setLiveNativeOverlayActive] = useState(false);
+  const [liveCamOffset, setLiveCamOffset] = useState({ x: 0, y: 0 });
+  const [liveCamExpanded, setLiveCamExpanded] = useState(false);
+  const liveCamDragRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
+  // Normalised camera-tile position, shared by the studio window and the
+  // recorded video so the creator sees exactly what viewers get.
+  const liveCamPosRef = useRef({ x: 0.03, y: 0.72 });
+  const liveCamExpandedRef = useRef(false);
+
+  const liveNativeBridge = () => (window as any)?.EquyvoLive;
+  const stopFloatingOverlay = () => {
+    setLiveNativeOverlayActive(false);
+    try { liveNativeBridge()?.stopFloat?.(); } catch { /* ignore */ }
+  };
+
+  const onCamPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if ((e.target as HTMLElement).closest('[data-cam-expand]')) return;
+    try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
+    liveCamDragRef.current = { x: e.clientX, y: e.clientY, ox: liveCamOffset.x, oy: liveCamOffset.y };
+  };
+  const onCamPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = liveCamDragRef.current;
+    if (!d) return;
+    const nx = d.ox + (e.clientX - d.x);
+    const ny = d.oy + (e.clientY - d.y);
+    setLiveCamOffset({ x: nx, y: ny });
+    const w = window.innerWidth || 1;
+    const h = window.innerHeight || 1;
+    liveCamPosRef.current = {
+      x: Math.max(0, Math.min(0.95, (16 + nx) / w)),
+      y: Math.max(0, Math.min(0.95, (h - (112 - ny) - 150) / h)),
+    };
+  };
+  const onCamPointerUp = () => { liveCamDragRef.current = null; };
   const liveMainFacingRef = useRef<'user' | 'environment'>('user');
   const livePipFacingRef = useRef<'user' | 'environment' | null>(null);
   // Pre-live camera mirror inside the studio, matching the Camera capture tab.
@@ -861,6 +895,7 @@ const CreatePage = () => {
     liveRelayRef.current = null;
     releaseScreenPip();
     releaseExtraCamera();
+    stopFloatingOverlay();
     liveStreamRef.current = null;
     liveRecorderRef.current = null;
     liveActiveRef.current = false;
@@ -1050,11 +1085,19 @@ const CreatePage = () => {
         const dh = screenVideo.videoHeight * scale;
         ctx.drawImage(screenVideo, (W - dw) / 2, (H - dh) / 2, dw, dh);
       }
-      if (camVideo.videoWidth && camVideo.videoHeight) {
+      if (camVideo.videoWidth && camVideo.videoHeight && liveCamExpandedRef.current) {
+        // Expanded: the camera replaces the screen in the recorded video too.
+        ctx.save();
+        ctx.translate(W, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(camVideo, 0, 0, W, H);
+        ctx.restore();
+      } else if (camVideo.videoWidth && camVideo.videoHeight) {
         const pw = Math.round(W * 0.24);
         const ph = Math.round(pw * (camVideo.videoHeight / camVideo.videoWidth));
-        const px = Math.round(W * 0.03);
-        const py = H - ph - Math.round(H * 0.04);
+        const pos = liveCamPosRef.current;
+        const px = Math.max(0, Math.min(W - pw, Math.round(W * pos.x)));
+        const py = Math.max(0, Math.min(H - ph, Math.round(H * pos.y)));
         ctx.save();
         ctx.beginPath();
         if (typeof ctx.roundRect === 'function') ctx.roundRect(px, py, pw, ph, 18);
@@ -1160,10 +1203,15 @@ const CreatePage = () => {
           const dw = screenVideo.videoWidth * s; const dh = screenVideo.videoHeight * s;
           ctx.drawImage(screenVideo, (W - dw) / 2, (H - dh) / 2, dw, dh);
         }
-        if (camVideo.videoWidth) {
+        if (camVideo.videoWidth && liveCamExpandedRef.current) {
+          ctx.save(); ctx.translate(W, 0); ctx.scale(-1, 1);
+          ctx.drawImage(camVideo, 0, 0, W, H); ctx.restore();
+        } else if (camVideo.videoWidth) {
           const pw = Math.round(W * 0.24);
           const ph = Math.round(pw * (camVideo.videoHeight / camVideo.videoWidth));
-          const px = Math.round(W * 0.03); const py = H - ph - Math.round(H * 0.04);
+          const pos = liveCamPosRef.current;
+          const px = Math.max(0, Math.min(W - pw, Math.round(W * pos.x)));
+          const py = Math.max(0, Math.min(H - ph, Math.round(H * pos.y)));
           ctx.save(); ctx.beginPath();
           if (typeof ctx.roundRect === 'function') ctx.roundRect(px, py, pw, ph, 18);
           else ctx.rect(px, py, pw, ph);
@@ -3251,6 +3299,7 @@ const CreatePage = () => {
     try { liveRawScreenRef.current?.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
     liveRawScreenRef.current = null;
     releaseExtraCamera();
+    stopFloatingOverlay();
     releaseLiveCameras();
   };
 
@@ -3456,6 +3505,10 @@ const CreatePage = () => {
     setLiveNativeScreen(nativeScreen);
     setIsRecording(true);
     setLivePreparing(true);
+    setLiveCamExpanded(false);
+    liveCamExpandedRef.current = false;
+    setLiveCamOffset({ x: 0, y: 0 });
+    liveCamPosRef.current = { x: 0.03, y: 0.72 };
 
     // NATIVE SCREEN PATH — Android MediaProjection / iOS ReplayKit. The OS
     // consent dialog is shown first; denial ends the attempt with no upload.
@@ -3469,6 +3522,7 @@ const CreatePage = () => {
           setIsRecording(false);
           setLivePreparing(false);
           setLiveNativeScreen(false);
+          stopFloatingOverlay();
           // Surface the real native error (permission denied, foreground
           // service refused, encoder unavailable) instead of a generic guess.
           const reason = e instanceof Error ? e.message : String(e || '');
@@ -3482,6 +3536,12 @@ const CreatePage = () => {
         // The OS records the screen; record the camera separately so it can
         // be added into the saved video alongside the screen.
         await startExtraCameraRecording();
+        // Keep the camera window + LIVE badge visible even after the creator
+        // leaves Equyvo. The badge itself is hidden from screen capture.
+        try {
+          const started = !!liveNativeBridge()?.startFloat?.(!!liveExtraCameraStreamRef.current);
+          setLiveNativeOverlayActive(started);
+        } catch { setLiveNativeOverlayActive(false); }
         const thumb = await uploadLiveCover();
         // Native capture yields a file, not a live JS stream: no real-time relay.
         await commitLiveStart('screen', thumb, false);
@@ -3508,6 +3568,7 @@ const CreatePage = () => {
         window.dispatchEvent(new CustomEvent('userWentOffline', { detail: {} }));
         setIsRecording(false);
         setLiveNativeScreen(false);
+        stopFloatingOverlay();
         setLiveRelayState('offline');
         setLiveChatOpen(false);
         setLiveCommentsPanelOpen(false);
@@ -3820,6 +3881,7 @@ const CreatePage = () => {
       const nativeTitle = liveTitle;
       setIsRecording(false);
       setLiveNativeScreen(false);
+      stopFloatingOverlay();
       liveActiveRef.current = false;
       liveStreamRef.current = null;
       liveRecorderRef.current = null;
@@ -3896,6 +3958,7 @@ const CreatePage = () => {
     liveContentIdRef.current = '';
     liveRollbackContentRef.current = '';
     setLiveNativeScreen(false);
+    stopFloatingOverlay();
     setLiveChatOpen(false);
     setLiveCommentsPanelOpen(false);
     setLiveStudioMinimized(false);
@@ -4130,6 +4193,17 @@ const CreatePage = () => {
         if (finalizeErr) console.warn('Live replay finalize failed:', finalizeErr);
       } catch (e) {
         console.warn('Live replay finalize failed:', e);
+      }
+      // The broadcast card and its replay are the SAME video. Remove the
+      // finished live card so Discover/Home show one post, not two.
+      try {
+        const { error: deleteErr } = await api.deletePost(liveSessionId);
+        if (!deleteErr) {
+          markDeletedLocally(liveSessionId);
+          window.dispatchEvent(new CustomEvent('feedRefresh'));
+        }
+      } catch (e) {
+        console.warn('Could not remove the finished live card:', e);
       }
     }
 
@@ -4756,21 +4830,44 @@ const CreatePage = () => {
             )}
           </div>
         )}
-        {/* Small camera window shown while sharing a screen so the broadcaster
-            can see themselves. The same feed is added to the saved video. */}
-        {isScreenLive && liveScreenPip && !livePreparing && (
-          <div className="absolute bottom-28 left-4 z-[28] w-36 overflow-hidden rounded-2xl border-2 border-white/80 bg-black shadow-xl sm:w-48">
+        {/* Draggable camera window shown while sharing a screen. The same
+            window is drawn into the recorded video at the same position. */}
+        {isScreenLive && liveScreenPip && !livePreparing && !liveNativeOverlayActive && (
+          <div
+            onPointerDown={onCamPointerDown}
+            onPointerMove={onCamPointerMove}
+            onPointerUp={onCamPointerUp}
+            onPointerCancel={onCamPointerUp}
+            className={`absolute z-[28] touch-none overflow-hidden rounded-2xl border-2 border-white/80 bg-black shadow-2xl ${
+              liveCamExpanded ? 'inset-2' : 'w-36 sm:w-48'
+            }`}
+            style={liveCamExpanded ? undefined : {
+              left: Math.max(0, Math.min((window.innerWidth || 400) - 160, 16 + liveCamOffset.x)),
+              bottom: Math.max(0, Math.min((window.innerHeight || 800) - 260, 112 - liveCamOffset.y)),
+            }}
+          >
             <video
               ref={liveCameraPreviewRef}
               autoPlay
               muted
               playsInline
-              className="aspect-video w-full bg-black object-cover"
+              className={`w-full bg-black object-cover ${liveCamExpanded ? 'h-full' : 'aspect-video'}`}
               style={{ transform: 'scaleX(-1)' }}
             />
-            <span className="block bg-black/70 px-2 py-1 text-center text-[10px] font-medium text-white/90">
-              Your camera
-            </span>
+            <div className="flex items-center justify-between gap-2 bg-black/70 px-2 py-1">
+              <span className="text-[10px] font-medium text-white/90">Your camera · drag to move</span>
+              <button
+                type="button"
+                data-cam-expand
+                onClick={() => setLiveCamExpanded((v) => {
+                  liveCamExpandedRef.current = !v;
+                  return !v;
+                })}
+                className="rounded bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-white/25"
+              >
+                {liveCamExpanded ? 'Shrink' : 'Expand'}
+              </button>
+            </div>
           </div>
         )}
         {/* Tap-to-swap hit area matches the PiP rectangle drawn into the canvas
@@ -6928,7 +7025,22 @@ const CreatePage = () => {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setLiveScreenPip((on) => !on)}
+                  onClick={() => {
+                    setLiveScreenPip((on) => {
+                      const next = !on;
+                      // On Android the camera window can stay visible even
+                      // after leaving Equyvo. Ask once, here, before the live
+                      // starts so nothing interrupts the broadcast.
+                      if (next && isNativeScreenRecorderAvailable()) {
+                        const bridge = liveNativeBridge();
+                        if (bridge && !bridge.canFloat?.()) {
+                          showError('Allow “Display over other apps” on the next screen to keep your camera visible while you stream.');
+                          try { bridge.requestFloatPermission?.(); } catch { /* ignore */ }
+                        }
+                      }
+                      return next;
+                    });
+                  }}
                   className={`flex w-full items-center gap-4 rounded-2xl border p-5 text-left transition ${
                     liveScreenPip
                       ? 'border-red-400 bg-red-500/10 ring-2 ring-red-400/30'
