@@ -117,10 +117,11 @@ const pageCacheKey = (pathname: string): string => {
  *  component state (selected composer tab, drafts, players, loaded feeds)
  *  survives navigation. Inactive pages use display:none; the active wrapper
  *  uses display:contents so layout is identical to a plain route render. */
-const CachedPageRoutes: React.FC<{ swipePeekKey?: string | null; swipeDir?: 'forward' | 'back' }> = ({
-  swipePeekKey,
-  swipeDir = 'forward',
-}) => {
+const CachedPageRoutes: React.FC<{
+  swipePeekKey?: string | null;
+  swipeDir?: 'forward' | 'back';
+  swipeDx?: number;
+}> = ({ swipePeekKey, swipeDir = 'forward', swipeDx = 0 }) => {
   const location = useLocation();
   const matched = useRoutes(ROUTES);
   const key = pageCacheKey(location.pathname);
@@ -133,39 +134,14 @@ const CachedPageRoutes: React.FC<{ swipePeekKey?: string | null; swipeDir?: 'for
     setCache((prev) => (prev.some((e) => e.key === key) ? prev : [...prev, { key, node: matched }]));
   }
 
-  // During a slow touch swipe BOTH neighbours are laid out side by side, so
-  // the next page visibly follows the finger instead of the current page
-  // sliding off into empty space. Visited pages keep their live component
-  // state; an unvisited neighbour gets a light placeholder until navigation.
-  if (swipePeekKey && swipePeekKey !== key && !isRedirect) {
-    const current = cache.find((e) => e.key === key);
-    const peek = cache.find((e) => e.key === swipePeekKey);
-    const peekNode = peek ? peek.node : (
-      <div className="flex h-full min-h-[60vh] w-full items-center justify-center bg-background text-sm text-muted-foreground">
-        Loading page…
-      </div>
-    );
-    const pair = swipeDir === 'back'
-      ? [{ key: swipePeekKey, node: peekNode }, ...(current ? [current] : [])]
-      : [...(current ? [current] : []), { key: swipePeekKey, node: peekNode }];
-    return (
-      <>
-        {pair.map((entry, i) => (
-          <div
-            key={`${entry.key}-${i}`}
-            data-equyvo-page={entry.key}
-            className="h-full w-full shrink-0"
-            style={{ display: 'block', flex: '0 0 100%' }}
-          >
-            {entry.node}
-          </div>
-        ))}
-      </>
-    );
-  }
+  const peekPath = swipePeekKey && swipePeekKey !== key && !isRedirect
+    ? MAIN_TABS.find((p) => pageCacheKey(p) === swipePeekKey)
+    : undefined;
 
   return (
     <>
+      {/* Cached pages keep their ORIGINAL wrappers and keys — no reflow and
+          no remount of the live page during a swipe. */}
       {cache.map((entry) => (
         <div
           key={entry.key}
@@ -176,6 +152,22 @@ const CachedPageRoutes: React.FC<{ swipePeekKey?: string | null; swipeDir?: 'for
         </div>
       ))}
       {isRedirect && matched}
+      {/* The neighbour is an absolutely positioned overlay: it slides in
+          from the edge while the current page slides out, so both stay
+          joined together without changing the live page's layout. */}
+      {peekPath && (
+        <div
+          className="equyvo-swipe-peek"
+          data-equyvo-page={swipePeekKey}
+          style={{ transform: `translateX(calc(${swipeDir === 'back' ? '-100%' : '100%'} + ${swipeDx}px))` }}
+        >
+          {cache.find((e) => e.key === swipePeekKey)?.node || (
+            <div className="flex h-full w-full items-center justify-center bg-background text-sm text-muted-foreground">
+              {peekPath}
+            </div>
+          )}
+        </div>
+      )}
     </>
   );
 };
@@ -378,7 +370,6 @@ const AppContent = () => {
       // Reveal the neighbouring page as a second panel while the finger is
       // still down — the pages stay joined together during the swipe.
       setPeek({ key: pageCacheKey(MAIN_TABS[nextIdx]), dir: dx < 0 ? 'forward' : 'back' });
-      try { zoomSurfaceRef.current?.classList.add('equyvo-swipe-deck'); } catch { /* ignore */ }
     }
 
     if (swipeDraggingRef.current) {
@@ -388,11 +379,17 @@ const AppContent = () => {
       const zs = zoomSurfaceRef.current;
       if (zs) {
         zs.style.transition = 'none';
-        // For a backward swipe the neighbour sits on the LEFT, so start one
-        // full width over and let the finger pull it into view.
-        const base = swipePeekRef.current?.dir === 'back' ? `translateX(${-width}px) ` : '';
-        zs.style.transform = (swipeOriginalTransformRef.current || '') + base + ' translateX(' + clamped + 'px)';
+        zs.style.transform = (swipeOriginalTransformRef.current || '') + ' translateX(' + clamped + 'px)';
       }
+      // Move the neighbour overlay in lockstep; it never touches the live
+      // page's layout, so no page can zoom, reflow or reload.
+      try {
+        const peekEl = document.querySelector('.equyvo-swipe-peek') as HTMLElement | null;
+        if (peekEl) {
+          const side = swipePeekRef.current?.dir === 'back' ? '-100%' : '100%';
+          peekEl.style.transform = `translateX(calc(${side} + ${clamped}px))`;
+        }
+      } catch { /* ignore */ }
     }
   };
 
@@ -406,7 +403,6 @@ const AppContent = () => {
     if (zs) {
       zs.style.transition = '';
       zs.style.transform = swipeOriginalTransformRef.current || '';
-      try { zs.classList.remove('equyvo-swipe-deck'); } catch { /* ignore */ }
     }
     touchStartRef.current = null;
     swipeDraggingRef.current = false;
@@ -439,7 +435,6 @@ const AppContent = () => {
       if (zs) {
         zs.style.transition = '';
         zs.style.transform = swipeOriginalTransformRef.current || '';
-        try { zs.classList.remove('equyvo-swipe-deck'); } catch { /* ignore */ }
       }
       if (commit) {
         document.documentElement.dataset.vtDir = dx < 0 ? 'forward' : 'back';
@@ -511,7 +506,6 @@ const AppContent = () => {
     // A route change from anywhere (bottom nav, deep link) must also drop a
     // half-finished adjoint swipe — exactly one page after navigation.
     setPeek(null);
-    try { zs?.classList.remove('equyvo-swipe-deck'); } catch { /* ignore */ }
     return () => window.cancelAnimationFrame(raf);
   }, [location.pathname]);
 
@@ -681,7 +675,7 @@ const AppContent = () => {
         <ErrorBoundary>
          <div className={`equyvo-zoom-surface ${slideClass}`} data-equyvo-zoom-surface="true">
          <Suspense fallback={<RouteFallback />}>
-          <CachedPageRoutes swipePeekKey={swipePeek?.key || null} swipeDir={swipePeek?.dir} />
+          <CachedPageRoutes swipePeekKey={swipePeek?.key || null} swipeDir={swipePeek?.dir} swipeDx={swipeDxRef.current} />
           </Suspense>
          </div>
         </ErrorBoundary>
