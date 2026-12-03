@@ -759,6 +759,8 @@ const CreatePage = () => {
   // recorded video so the creator sees exactly what viewers get.
   const liveCamPosRef = useRef({ x: 0.03, y: 0.72 });
   const liveCamExpandedRef = useRef(false);
+  const [liveScreenCamFacing, setLiveScreenCamFacing] = useState<'user' | 'environment'>('user');
+  const liveScreenFacingRef = useRef<'user' | 'environment'>('user');
 
   const liveNativeBridge = () => (window as any)?.EquyvoLive;
   const stopFloatingOverlay = () => {
@@ -767,7 +769,7 @@ const CreatePage = () => {
   };
 
   const onCamPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement).closest('[data-cam-expand]')) return;
+    if ((e.target as HTMLElement).closest('[data-cam-expand], [data-cam-rotate]')) return;
     try { e.currentTarget.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     liveCamDragRef.current = { x: e.clientX, y: e.clientY, ox: liveCamOffset.x, oy: liveCamOffset.y };
   };
@@ -785,6 +787,20 @@ const CreatePage = () => {
     };
   };
   const onCamPointerUp = () => { liveCamDragRef.current = null; };
+
+  /** Front / rear camera switch for the camera window during a screen live. */
+  const rotateScreenCamera = async () => {
+    const next: 'user' | 'environment' = liveScreenFacingRef.current === 'user' ? 'environment' : 'user';
+    try {
+      const ms = await ensureLiveCamera(next, next === 'user');
+      liveScreenFacingRef.current = next;
+      setLiveScreenCamFacing(next);
+      setLiveCameraPreviewStream(ms);
+    } catch {
+      showError('Could not switch to the other camera.');
+    }
+  };
+
   const liveMainFacingRef = useRef<'user' | 'environment'>('user');
   const livePipFacingRef = useRef<'user' | 'environment' | null>(null);
   // Pre-live camera mirror inside the studio, matching the Camera capture tab.
@@ -1086,13 +1102,14 @@ const CreatePage = () => {
         const dh = screenVideo.videoHeight * scale;
         ctx.drawImage(screenVideo, (W - dw) / 2, (H - dh) / 2, dw, dh);
       }
-      if (camVideo.videoWidth && camVideo.videoHeight && liveCamExpandedRef.current) {
+      const activeCam = liveCameraVideosRef.current[liveScreenFacingRef.current] || camVideo;
+      if (activeCam.videoWidth && activeCam.videoHeight && liveCamExpandedRef.current) {
         // Expanded: the camera replaces the screen in the recorded video too.
         // Drawn as-is — no flipping, so the recording is never an inverse view.
-        ctx.drawImage(camVideo, 0, 0, W, H);
-      } else if (camVideo.videoWidth && camVideo.videoHeight) {
+        ctx.drawImage(activeCam, 0, 0, W, H);
+      } else if (activeCam.videoWidth && activeCam.videoHeight) {
         const pw = Math.round(W * 0.24);
-        const ph = Math.round(pw * (camVideo.videoHeight / camVideo.videoWidth));
+        const ph = Math.round(pw * (activeCam.videoHeight / activeCam.videoWidth));
         const pos = liveCamPosRef.current;
         const px = Math.max(0, Math.min(W - pw, Math.round(W * pos.x)));
         const py = Math.max(0, Math.min(H - ph, Math.round(H * pos.y)));
@@ -1101,7 +1118,7 @@ const CreatePage = () => {
         if (typeof ctx.roundRect === 'function') ctx.roundRect(px, py, pw, ph, 18);
         else ctx.rect(px, py, pw, ph);
         ctx.clip();
-        ctx.drawImage(camVideo, px, py, pw, ph);
+        ctx.drawImage(activeCam, px, py, pw, ph);
         ctx.restore();
         ctx.strokeStyle = 'rgba(255,255,255,0.9)';
         ctx.lineWidth = Math.max(3, Math.round(W * 0.004));
@@ -3513,21 +3530,29 @@ const CreatePage = () => {
     liveCamExpandedRef.current = false;
     setLiveCamOffset({ x: 0, y: 0 });
     liveCamPosRef.current = { x: 0.03, y: 0.72 };
+    setLiveScreenCamFacing('user');
+    liveScreenFacingRef.current = 'user';
 
     // Open the camera HERE, while the tap's user gesture is still active.
     // Calling getUserMedia after an OS screen-consent await is denied by
     // mobile WebViews — that was why neither the creator nor viewers saw it.
-    if (isScreen && liveScreenPip && mediaDevices?.getUserMedia) {
-      try {
-        if (nativeScreen) {
-          await startExtraCameraRecording();
-        } else {
-          await ensureLiveCamera('user', true);
-          const cam = liveCameraStreamsRef.current.user;
-          if (cam) setLiveCameraPreviewStream(cam);
+    if (isScreen && liveScreenPip) {
+      // Native mode with overlay permission uses a native camera window that
+      // the OS screen recorder captures — do NOT also open the camera here,
+      // Android cannot open one camera from two clients at once.
+      const nativeOverlay = nativeScreen && !!liveNativeBridge()?.canFloat?.();
+      if (!nativeOverlay && mediaDevices?.getUserMedia) {
+        try {
+          if (nativeScreen) {
+            await startExtraCameraRecording();
+          } else {
+            await ensureLiveCamera('user', true);
+            const cam = liveCameraStreamsRef.current.user;
+            if (cam) setLiveCameraPreviewStream(cam);
+          }
+        } catch {
+          showError('Could not add your camera — continuing with the screen only.');
         }
-      } catch {
-        showError('Could not add your camera — continuing with the screen only.');
       }
     }
 
@@ -3561,7 +3586,9 @@ const CreatePage = () => {
         // Keep the camera window + LIVE badge visible even after the creator
         // leaves Equyvo. The badge itself is hidden from screen capture.
         try {
-          const started = !!liveNativeBridge()?.startFloat?.(!!liveExtraCameraStreamRef.current);
+          // The native window owns the camera in this mode; it is captured by
+          // the OS screen recorder together with the screen itself.
+          const started = !!liveNativeBridge()?.startFloat?.(true);
           setLiveNativeOverlayActive(started);
         } catch { setLiveNativeOverlayActive(false); }
         const thumb = await uploadLiveCover();
@@ -3572,7 +3599,7 @@ const CreatePage = () => {
         setIsRecording(true);
         recordingStartRef.current = Date.now();
         setIsUploading(false);
-        deferredSuccess(liveScreenPip && liveExtraCameraStreamRef.current
+        deferredSuccess(liveScreenPip
           ? 'Screen live stream started — your camera is being added alongside the screen.'
           : 'Screen live stream started — your device is recording only what you selected.');
       } catch (err) {
@@ -4856,7 +4883,7 @@ const CreatePage = () => {
         )}
         {/* Draggable camera window shown while sharing a screen. The same
             window is drawn into the recorded video at the same position. */}
-        {isScreenLive && liveScreenPip && !livePreparing && (
+        {isScreenLive && liveScreenPip && !livePreparing && !liveNativeOverlayActive && (
           <div
             onPointerDown={onCamPointerDown}
             onPointerMove={onCamPointerMove}
@@ -4879,6 +4906,15 @@ const CreatePage = () => {
             />
             <div className="flex items-center justify-between gap-2 bg-black/70 px-2 py-1">
               <span className="text-[10px] font-medium text-white/90">Your camera · drag to move</span>
+              <button
+                type="button"
+                data-cam-rotate
+                onClick={() => void rotateScreenCamera()}
+                className="rounded bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-white/25"
+                title="Switch front / rear camera"
+              >
+                Rotate
+              </button>
               <button
                 type="button"
                 data-cam-expand

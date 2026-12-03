@@ -15,6 +15,7 @@ import android.view.SurfaceView;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
@@ -38,6 +39,7 @@ public class LiveOverlayService extends Service {
     private SurfaceView cameraSurface;
     private Camera camera;
     private boolean expanded = false;
+    private boolean usingFront = true;
     private int startX = 40;
     private int startY = 220;
 
@@ -90,18 +92,32 @@ public class LiveOverlayService extends Service {
         cameraSurface.setLayoutParams(surfaceLp);
         root.addView(cameraSurface);
 
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.HORIZONTAL);
+        FrameLayout.LayoutParams btnLp = new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.END);
+        controls.setLayoutParams(btnLp);
+
+        // Rotate camera (front / rear) — mobile and tablet devices have both.
+        TextView rotate = new TextView(this);
+        rotate.setText("↻");
+        rotate.setTextColor(Color.WHITE);
+        rotate.setTextSize(20f);
+        rotate.setBackgroundColor(0x99000000);
+        rotate.setPadding(16, 6, 16, 6);
+        rotate.setOnClickListener(v -> switchCamera());
+        controls.addView(rotate);
+
         TextView expand = new TextView(this);
         expand.setText("⤢");
         expand.setTextColor(Color.WHITE);
         expand.setTextSize(20f);
         expand.setBackgroundColor(0x99000000);
         expand.setPadding(16, 6, 16, 6);
-        FrameLayout.LayoutParams btnLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP | Gravity.END);
-        expand.setLayoutParams(btnLp);
         expand.setOnClickListener(v -> toggleExpanded());
-        root.addView(expand);
+        controls.addView(expand);
+        root.addView(controls);
 
         cameraWindow = root;
         windowManager.addView(root, baseParams(360, 300, 0));
@@ -149,13 +165,12 @@ public class LiveOverlayService extends Service {
     private void openCamera(SurfaceHolder holder) {
         try {
             int cameraId = 0;
-            boolean front = false;
+            boolean front = usingFront;
             Camera.CameraInfo info = new Camera.CameraInfo();
             for (int i = 0; i < Camera.getNumberOfCameras(); i++) {
                 Camera.getCameraInfo(i, info);
-                if (info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT) {
-                    cameraId = i; front = true; break;
-                }
+                boolean isFront = info.facing == Camera.CameraInfo.CAMERA_FACING_FRONT;
+                if (isFront == front) { cameraId = i; break; }
             }
             camera = Camera.open(cameraId);
             Camera.Parameters params = camera.getParameters();
@@ -176,6 +191,16 @@ public class LiveOverlayService extends Service {
         } catch (Throwable t) {
             closeCamera();
         }
+    }
+
+    private void switchCamera() {
+        closeCamera();
+        usingFront = !usingFront;
+        try {
+            if (cameraSurface != null && cameraSurface.getHolder() != null) {
+                openCamera(cameraSurface.getHolder());
+            }
+        } catch (Throwable ignored) {}
     }
 
     private void closeCamera() {

@@ -117,6 +117,10 @@ const pageCacheKey = (pathname: string): string => {
  *  component state (selected composer tab, drafts, players, loaded feeds)
  *  survives navigation. Inactive pages use display:none; the active wrapper
  *  uses display:contents so layout is identical to a plain route render. */
+/** Renders the neighbour page in the CURRENT router (no nested Router), so a
+ *  first-open swipe shows the real page instead of a path placeholder. */
+const SwipePeekRoute: React.FC<{ path: string }> = ({ path }) => <>{useRoutes(ROUTES, path)}</>;
+
 const CachedPageRoutes: React.FC<{
   swipePeekKey?: string | null;
   swipeDir?: 'forward' | 'back';
@@ -161,9 +165,9 @@ const CachedPageRoutes: React.FC<{
           style={{ transform: `translateX(${swipeDir === 'back' ? '-100%' : '100%'})` }}
         >
           {cache.find((e) => e.key === swipePeekKey)?.node || (
-            <div className="flex h-full w-full items-center justify-center bg-background text-sm text-muted-foreground">
-              {peekPath}
-            </div>
+            <Suspense fallback={null}>
+              <SwipePeekRoute path={peekPath} />
+            </Suspense>
           )}
         </div>
       )}
