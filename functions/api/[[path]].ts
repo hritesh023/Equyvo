@@ -6105,6 +6105,23 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
         delete parsed.thumbnail;
         thumbnailCleared = true;
       }
+      // Live → replay conversion: the creator is turning their own finished
+      // broadcast into the video post. Done in place so feeds show ONE card.
+      if (kindPlural === 'posts' && String(clean.type || '').toLowerCase() === 'video') {
+        const media = String(clean.media || '').slice(0, 2000);
+        if (/^https?:\/\//i.test(media)) {
+          parsed.type = 'video';
+          parsed.contentType = 'video';
+          parsed.media = media;
+          if (typeof clean.videoUrl === 'string') parsed.videoUrl = String(clean.videoUrl).slice(0, 2000);
+          if (typeof clean.mediaType === 'string') parsed.mediaType = 'video';
+          if (clean.isLive === false) { parsed.isLive = false; parsed.live = false; }
+          if (typeof clean.duration === 'number' || typeof clean.duration === 'string') parsed.duration = clean.duration;
+          if (typeof clean.publicId === 'string') parsed.publicId = clean.publicId;
+          if (typeof clean.resourceType === 'string') parsed.resourceType = clean.resourceType;
+          if (typeof clean.r2Key === 'string') parsed.r2Key = clean.r2Key;
+        }
+      }
       parsed.updatedAt = new Date().toISOString();
       await kv.put(getKey(id), JSON.stringify(parsed));
       // Keep the search index visibility + thumbnail in sync (best-effort).
@@ -6117,6 +6134,8 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
             idx[ix] = {
               ...idx[ix],
               visibility: parsed.visibility || 'public',
+              type: parsed.type || idx[ix].type,
+              isLive: !!parsed.isLive,
               thumbnail: thumbnailCleared ? '' : (parsed.thumbnail || idx[ix].thumbnail || ''),
             };
             await kv.put(KEYS.CONTENT_INDEX, JSON.stringify(idx));

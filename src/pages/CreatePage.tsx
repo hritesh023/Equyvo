@@ -945,25 +945,6 @@ const CreatePage = () => {
     return () => { try { el.srcObject = null; } catch { /* ignore */ } };
   }, [liveCameraPreviewStream, isRecording, liveStudioMinimized]);
 
-  // If the native floating window starts but its camera fails, fall back to
-  // the in-app camera window so the creator always sees a live camera feed.
-  useEffect(() => {
-    if (!liveNativeOverlayActive) { setLiveNativeCameraReady(false); return; }
-    let ticks = 0;
-    const timer = window.setInterval(() => {
-      ticks += 1;
-      const ready = !!liveNativeBridge()?.floatCameraReady?.();
-      setLiveNativeCameraReady(ready);
-      if (ticks >= 16 && !ready) {
-        // Native camera failed to open: use the WebView camera for the in-app
-        // window and for the replay instead of leaving an empty window.
-        void startExtraCameraRecording();
-      }
-      if (ready || ticks >= 16) window.clearInterval(timer);
-    }, 400);
-    return () => window.clearInterval(timer);
-  }, [liveNativeOverlayActive]);
-
   /** Studio mirror preview — a real camera feed, not a placeholder. */
   const stopLivePreview = useCallback(() => {
     try { livePreviewStreamRef.current?.getTracks().forEach((t) => t.stop()); } catch { /* ignore */ }
@@ -1124,7 +1105,9 @@ const CreatePage = () => {
       // Fit the FULL shared surface (letterboxed) so nothing the streamer
       // shares is cropped out of the recording.
       if (screenVideo.videoWidth && screenVideo.videoHeight) {
-        const scale = Math.min(W / screenVideo.videoWidth, H / screenVideo.videoHeight);
+        // Fill the whole frame so the camera tile sits INSIDE the screen
+        // video, never beside it as a second panel.
+        const scale = Math.max(W / screenVideo.videoWidth, H / screenVideo.videoHeight);
         const dw = screenVideo.videoWidth * scale;
         const dh = screenVideo.videoHeight * scale;
         ctx.drawImage(screenVideo, (W - dw) / 2, (H - dh) / 2, dw, dh);
@@ -1244,7 +1227,7 @@ const CreatePage = () => {
       const draw = () => {
         ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
         if (screenVideo.videoWidth) {
-          const s = Math.min(W / screenVideo.videoWidth, H / screenVideo.videoHeight);
+          const s = Math.max(W / screenVideo.videoWidth, H / screenVideo.videoHeight);
           const dw = screenVideo.videoWidth * s; const dh = screenVideo.videoHeight * s;
           ctx.drawImage(screenVideo, (W - dw) / 2, (H - dh) / 2, dw, dh);
         }
@@ -3563,23 +3546,20 @@ const CreatePage = () => {
     // Open the camera HERE, while the tap's user gesture is still active.
     // Calling getUserMedia after an OS screen-consent await is denied by
     // mobile WebViews — that was why neither the creator nor viewers saw it.
-    if (isScreen && liveScreenPip) {
-      // Native mode with overlay permission uses a native camera window that
-      // the OS screen recorder captures — do NOT also open the camera here,
-      // Android cannot open one camera from two clients at once.
-      const nativeOverlay = nativeScreen && !!liveNativeBridge()?.canFloat?.();
-      if (!nativeOverlay && mediaDevices?.getUserMedia) {
-        try {
-          if (nativeScreen) {
-            await startExtraCameraRecording();
-          } else {
-            await ensureLiveCamera('user', true);
-            const cam = liveCameraStreamsRef.current.user;
-            if (cam) setLiveCameraPreviewStream(cam);
-          }
-        } catch {
-          showError('Could not add your camera — continuing with the screen only.');
+    if (isScreen && liveScreenPip && mediaDevices?.getUserMedia) {
+      // ONE camera source for every path: the WebView camera. It feeds the
+      // draggable camera window, the live relay (so viewers watch it live),
+      // and the replay. The native overlay only shows the LIVE badge.
+      try {
+        if (nativeScreen) {
+          await startExtraCameraRecording();
+        } else {
+          await ensureLiveCamera('user', true);
+          const cam = liveCameraStreamsRef.current.user;
+          if (cam) setLiveCameraPreviewStream(cam);
         }
+      } catch {
+        showError('Could not add your camera — continuing with the screen only.');
       }
     }
 
@@ -3610,18 +3590,35 @@ const CreatePage = () => {
         }
         // The camera was opened before the consent prompt; the OS now records
         // the screen while the camera is recorded in parallel for the replay.
-        // Keep the camera window + LIVE badge visible even after the creator
-        // leaves Equyvo. The badge itself is hidden from screen capture.
+        // Only the LIVE badge floats outside the app: it is secure, so it is
+        // never captured; the camera window stays in the app with one owner.
         try {
-          // The native window owns the camera in this mode; it is captured by
-          // the OS screen recorder together with the screen itself.
-          const started = !!liveNativeBridge()?.startFloat?.(true);
+          const started = !!liveNativeBridge()?.startFloat?.(false);
           setLiveNativeOverlayActive(started);
         } catch { setLiveNativeOverlayActive(false); }
         const thumb = await uploadLiveCover();
-        // Native capture yields a file, not a live JS stream: no real-time relay.
-        await commitLiveStart('screen', thumb, false);
-        setLiveRelayState('offline'); // "Saving only" — no frame relay for native capture.
+        // Relay the camera live so viewers can actually watch the broadcast
+        // while it is happening; the screen replay is attached at the end.
+        const hasLiveCamera = !!liveExtraCameraStreamRef.current;
+        await commitLiveStart('screen', thumb, hasLiveCamera);
+        if (hasLiveCamera) {
+          try {
+            const relay = await LiveRelay.connect(liveContentIdRef.current, 'broadcaster', {
+              onReady: (viewers) => { setLiveViewers(viewers); setLiveRelayState('live'); },
+              onViewers: (viewers) => setLiveViewers(viewers),
+              onLatency: (ms) => setLiveLatency(ms),
+              onReconnecting: (attempt) => setLiveRelayState(attempt > 3 ? 'offline' : 'reconnecting'),
+              onEnded: () => setLiveRelayState('offline'),
+            });
+            liveRelayRef.current = relay;
+            await relay.startCapturing(liveExtraCameraStreamRef.current!);
+            setLiveRelayState('live');
+          } catch {
+            setLiveRelayState('offline');
+          }
+        } else {
+          setLiveRelayState('offline');
+        }
         setLivePreparing(false); // studio is live; consent + publish finished
         setIsRecording(true);
         recordingStartRef.current = Date.now();
@@ -4238,26 +4235,56 @@ const CreatePage = () => {
       engagement: 0
     };
 
-    setUploadedVideos(prev => [...prev, newUploadedVideo]);
-    const persistErr = await persistContent({
-      id: newUploadedVideo.id,
-      type: 'video',
-      content: newUploadedVideo.title,
-      title: liveTitle || newUploadedVideo.title,
-      description: liveDescription || newUploadedVideo.title,
-      image: '',
-      media: liveUploadResult.secureUrl,
-      thumbnail: liveThumbnail,
-      videoUrl: liveUploadResult.secureUrl,
-      mediaType: 'video',
-      duration: secs || liveUploadResult.duration,
-      publicId: newUploadedVideo.publicId,
-      resourceType: newUploadedVideo.resourceType,
-      r2Key: newUploadedVideo.r2Key,
-    });
-    if (persistErr) {
-      showError('Replay saved locally but feed sync failed: ' + persistErr);
+    // ONE card: turn the original live post into the replay post in place.
+    // Creating a second post and deleting the first produced two videos in
+    // feeds whenever the delete raced with a refresh.
+    let converted = false;
+    if (liveSessionId) {
+      try {
+        const { error: updateErr } = await api.updatePost(liveSessionId, {
+          id: liveSessionId,
+          type: 'video',
+          contentType: 'video',
+          content: newUploadedVideo.title,
+          title: liveTitle || newUploadedVideo.title,
+          description: liveDescription || newUploadedVideo.title,
+          image: '',
+          media: liveUploadResult.secureUrl,
+          thumbnail: liveThumbnail,
+          videoUrl: liveUploadResult.secureUrl,
+          mediaType: 'video',
+          duration: secs || liveUploadResult.duration,
+          publicId: newUploadedVideo.publicId,
+          resourceType: newUploadedVideo.resourceType,
+          r2Key: newUploadedVideo.r2Key,
+          isLive: false,
+          live: false,
+        });
+        converted = !updateErr;
+      } catch { /* fall back to a fresh post */ }
     }
+    if (converted && liveSessionId) {
+      newUploadedVideo.id = liveSessionId;
+    } else {
+      const persistErr = await persistContent({
+        id: newUploadedVideo.id,
+        type: 'video',
+        content: newUploadedVideo.title,
+        title: liveTitle || newUploadedVideo.title,
+        description: liveDescription || newUploadedVideo.title,
+        image: '',
+        media: liveUploadResult.secureUrl,
+        thumbnail: liveThumbnail,
+        videoUrl: liveUploadResult.secureUrl,
+        mediaType: 'video',
+        duration: secs || liveUploadResult.duration,
+        publicId: newUploadedVideo.publicId,
+        resourceType: newUploadedVideo.resourceType,
+        r2Key: newUploadedVideo.r2Key,
+      });
+      if (persistErr) showError('Replay saved locally but feed sync failed: ' + persistErr);
+    }
+    setUploadedVideos(prev => [...prev, newUploadedVideo]);
 
     // Attach the final replay URL + real duration to the server-side live
     // session so viewers can play the recorded stream from any device.
@@ -4272,18 +4299,22 @@ const CreatePage = () => {
       } catch (e) {
         console.warn('Live replay finalize failed:', e);
       }
-      // The broadcast card and its replay are the SAME video. Remove the
-      // finished live card so Discover/Home show one post, not two.
-      try {
-        const { error: deleteErr } = await api.deletePost(liveSessionId);
-        if (!deleteErr) {
-          markDeletedLocally(liveSessionId);
-          window.dispatchEvent(new CustomEvent('feedRefresh'));
+      if (!converted) {
+        // Fallback path created a new post: remove the old live card.
+        try {
+          const { error: deleteErr } = await api.deletePost(liveSessionId);
+          if (!deleteErr) {
+            markDeletedLocally(liveSessionId);
+            window.dispatchEvent(new CustomEvent('feedRefresh'));
+          }
+        } catch (e) {
+          console.warn('Could not remove the finished live card:', e);
         }
-      } catch (e) {
-        console.warn('Could not remove the finished live card:', e);
       }
     }
+    // Refresh feeds even when the card was converted in place so every
+    // device sees the replay instead of a stale live badge.
+    window.dispatchEvent(new CustomEvent('feedRefresh'));
 
     try {
       const url = URL.createObjectURL(blob);
@@ -4910,7 +4941,7 @@ const CreatePage = () => {
         )}
         {/* Draggable camera window shown while sharing a screen. The same
             window is drawn into the recorded video at the same position. */}
-        {isScreenLive && liveScreenPip && !livePreparing && (!liveNativeOverlayActive || !liveNativeCameraReady) && (
+        {isScreenLive && liveScreenPip && !livePreparing && (
           <div
             onPointerDown={onCamPointerDown}
             onPointerMove={onCamPointerMove}
