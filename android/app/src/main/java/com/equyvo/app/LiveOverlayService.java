@@ -9,14 +9,14 @@ import android.content.Intent;
 import android.content.pm.ServiceInfo;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
+import android.graphics.SurfaceTexture;
 import android.hardware.Camera;
 import android.os.Build;
 import android.os.IBinder;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.Surface;
-import android.view.SurfaceHolder;
-import android.view.SurfaceView;
+import android.view.TextureView;
 import android.view.View;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
@@ -24,24 +24,28 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Floating windows used ONLY during a screen live that has the device camera
- * enabled. The camera window is drawn on top of everything (including other
- * apps) so the creator can move it anywhere, and because it is a separate
- * non-secure window the OS screen recorder captures it together with the
- * screen — one video with the camera inside it.
+ * Floating windows used ONLY during a screen live with the camera option on.
  *
- * The small LIVE badge is a separate FLAG_SECURE window: the creator can see
- * it, but the screen recording never does, so no Equyvo control leaks into
- * the published video.
+ * The camera window is a TextureView inside a separate, non-secure overlay
+ * window: it renders reliably over other apps and the OS screen recorder
+ * captures it together with the screen (one video with the camera in it).
+ * A foreground notification keeps both windows alive after the creator
+ * leaves Equyvo.
+ *
+ * The LIVE badge is a separate FLAG_SECURE window: visible to the creator,
+ * invisible to the screen recording.
  */
 public class LiveOverlayService extends Service {
     public static final String ACTION_START = "com.equyvo.app.LIVE_OVERLAY_START";
     public static final String ACTION_STOP = "com.equyvo.app.LIVE_OVERLAY_STOP";
 
+    private static volatile boolean cameraReady = false;
+    public static boolean isCameraReady() { return cameraReady; }
+
     private WindowManager windowManager;
     private View cameraWindow;
     private View liveWindow;
-    private SurfaceView cameraSurface;
+    private TextureView cameraTexture;
     private Camera camera;
     private boolean expanded = false;
     private boolean usingFront = true;
@@ -61,15 +65,11 @@ public class LiveOverlayService extends Service {
             return START_NOT_STICKY;
         }
         boolean withCamera = intent != null && intent.getBooleanExtra("withCamera", true);
-        // Foreground service: the camera window and LIVE badge must stay alive
-        // after the creator leaves Equyvo while the OS screen recorder runs.
         startAsForeground();
         try {
             if (withCamera) addCameraWindow();
             addLiveBadge();
         } catch (Throwable t) {
-            // Overlay permission can be revoked at any time. Keep the live
-            // running without the overlay rather than crashing the app.
             removeViews();
         }
         return START_STICKY;
@@ -98,8 +98,16 @@ public class LiveOverlayService extends Service {
                 startForeground(88, notification);
             }
         } catch (Throwable ignored) {
-            // If foreground start is blocked the service still runs while the
-            // screen-recorder service keeps the process alive.
+            // The screen-recorder service still keeps the process alive.
+        }
+    }
+
+    private int statusBarHeight() {
+        try {
+            int id = getResources().getIdentifier("status_bar_height", "dimen", "android");
+            return id > 0 ? getResources().getDimensionPixelSize(id) : 24;
+        } catch (Throwable t) {
+            return 24;
         }
     }
 
@@ -122,20 +130,35 @@ public class LiveOverlayService extends Service {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(Color.BLACK);
 
-        cameraSurface = new SurfaceView(this);
-        FrameLayout.LayoutParams surfaceLp = new FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT);
-        cameraSurface.setLayoutParams(surfaceLp);
-        root.addView(cameraSurface);
+        cameraTexture = new TextureView(this);
+        cameraTexture.setLayoutParams(new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
+        root.addView(cameraTexture);
+        cameraTexture.setSurfaceTextureListener(new TextureView.SurfaceTextureListener() {
+            @Override
+            public void onSurfaceTextureAvailable(SurfaceTexture surface, int w, int h) {
+                openCamera(surface);
+            }
+            @Override
+            public void onSurfaceTextureSizeChanged(SurfaceTexture surface, int w, int h) { }
+            @Override
+            public boolean onSurfaceTextureDestroyed(SurfaceTexture surface) {
+                closeCamera();
+                return true;
+            }
+            @Override
+            public void onSurfaceTextureUpdated(SurfaceTexture surface) { }
+        });
 
         LinearLayout controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.HORIZONTAL);
         FrameLayout.LayoutParams btnLp = new FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
                 Gravity.TOP | Gravity.END);
+        // Keep controls below the status / notification bar when expanded.
+        btnLp.topMargin = statusBarHeight() + 6;
         controls.setLayoutParams(btnLp);
 
-        // Rotate camera (front / rear) — mobile and tablet devices have both.
         TextView rotate = new TextView(this);
         rotate.setText("↻");
         rotate.setTextColor(Color.WHITE);
@@ -157,11 +180,6 @@ public class LiveOverlayService extends Service {
 
         cameraWindow = root;
         windowManager.addView(root, baseParams(360, 300, 0));
-        cameraSurface.getHolder().addCallback(new SurfaceHolder.Callback() {
-            @Override public void surfaceCreated(SurfaceHolder holder) { openCamera(holder); }
-            @Override public void surfaceChanged(SurfaceHolder holder, int f, int w, int h) { }
-            @Override public void surfaceDestroyed(SurfaceHolder holder) { closeCamera(); }
-        });
 
         root.setOnTouchListener(new View.OnTouchListener() {
             float dx, dy;
@@ -193,12 +211,13 @@ public class LiveOverlayService extends Service {
             lp.width = expanded ? WindowManager.LayoutParams.MATCH_PARENT : 360;
             lp.height = expanded ? WindowManager.LayoutParams.MATCH_PARENT : 300;
             lp.x = 0;
-            lp.y = 0;
+            lp.y = expanded ? statusBarHeight() : 0;
             windowManager.updateViewLayout(cameraWindow, lp);
         } catch (Throwable ignored) {}
     }
 
-    private void openCamera(SurfaceHolder holder) {
+    private void openCamera(SurfaceTexture surface) {
+        closeCamera();
         try {
             int cameraId = 0;
             boolean front = usingFront;
@@ -212,8 +231,6 @@ public class LiveOverlayService extends Service {
             Camera.Parameters params = camera.getParameters();
             params.setPreviewSize(640, 480);
             camera.setParameters(params);
-            // Upright, correctly oriented LIVE video — the previous raw
-            // sensor angle showed an inverted/rotated image.
             int degrees = 0;
             int rotation = windowManager.getDefaultDisplay().getRotation();
             if (rotation == Surface.ROTATION_90) degrees = 90;
@@ -222,24 +239,26 @@ public class LiveOverlayService extends Service {
             camera.setDisplayOrientation(front
                     ? (360 - (info.orientation + degrees) % 360) % 360
                     : (info.orientation + degrees) % 360);
-            camera.setPreviewDisplay(holder);
+            camera.setPreviewTexture(surface);
             camera.startPreview();
+            cameraReady = true;
         } catch (Throwable t) {
+            cameraReady = false;
             closeCamera();
         }
     }
 
     private void switchCamera() {
-        closeCamera();
         usingFront = !usingFront;
-        try {
-            if (cameraSurface != null && cameraSurface.getHolder() != null) {
-                openCamera(cameraSurface.getHolder());
-            }
-        } catch (Throwable ignored) {}
+        if (cameraTexture != null && cameraTexture.getSurfaceTexture() != null) {
+            openCamera(cameraTexture.getSurfaceTexture());
+        } else {
+            closeCamera();
+        }
     }
 
     private void closeCamera() {
+        cameraReady = false;
         try {
             if (camera != null) {
                 camera.stopPreview();
@@ -257,14 +276,11 @@ public class LiveOverlayService extends Service {
         badge.setBackgroundColor(0xCCE11D48);
         badge.setPadding(20, 10, 20, 10);
         badge.setTextSize(14f);
-        // FLAG_SECURE makes this badge invisible to MediaProjection, so it
-        // never appears in the recorded/published video.
         liveWindow = badge;
         WindowManager.LayoutParams lp = baseParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.FLAG_SECURE);
-        lp.x = 0;
-        lp.y = 12;
+        lp.y = statusBarHeight() + 8;
         lp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
         windowManager.addView(badge, lp);
         badge.setOnClickListener(v -> {
@@ -280,7 +296,8 @@ public class LiveOverlayService extends Service {
         try { if (liveWindow != null) windowManager.removeView(liveWindow); } catch (Throwable ignored) {}
         cameraWindow = null;
         liveWindow = null;
-        cameraSurface = null;
+        cameraTexture = null;
+        stopForeground(true);
     }
 
     @Override

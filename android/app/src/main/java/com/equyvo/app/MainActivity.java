@@ -235,6 +235,12 @@ public class MainActivity extends BridgeActivity {
      */
     public class LiveBridge {
         /** True when Android allows windows that stay visible outside Equyvo. */
+        /** Whether the native overlay has a real camera feed running. */
+        @android.webkit.JavascriptInterface
+        public boolean floatCameraReady() {
+            try { return LiveOverlayService.isCameraReady(); } catch (Throwable t) { return false; }
+        }
+
         @android.webkit.JavascriptInterface
         public boolean canFloat() {
             try {

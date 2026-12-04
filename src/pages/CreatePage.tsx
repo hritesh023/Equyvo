@@ -752,6 +752,7 @@ const CreatePage = () => {
   const liveExtraCameraRecorderRef = useRef<MediaRecorder | null>(null);
   const liveExtraCameraChunksRef = useRef<Blob[]>([]);
   const [liveNativeOverlayActive, setLiveNativeOverlayActive] = useState(false);
+  const [liveNativeCameraReady, setLiveNativeCameraReady] = useState(false);
   const [liveCamOffset, setLiveCamOffset] = useState({ x: 0, y: 0 });
   const [liveCamExpanded, setLiveCamExpanded] = useState(false);
   const liveCamDragRef = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null);
@@ -943,6 +944,25 @@ const CreatePage = () => {
     if (liveCameraPreviewStream) { try { void el.play().catch(() => {}); } catch { /* ignore */ } }
     return () => { try { el.srcObject = null; } catch { /* ignore */ } };
   }, [liveCameraPreviewStream, isRecording, liveStudioMinimized]);
+
+  // If the native floating window starts but its camera fails, fall back to
+  // the in-app camera window so the creator always sees a live camera feed.
+  useEffect(() => {
+    if (!liveNativeOverlayActive) { setLiveNativeCameraReady(false); return; }
+    let ticks = 0;
+    const timer = window.setInterval(() => {
+      ticks += 1;
+      const ready = !!liveNativeBridge()?.floatCameraReady?.();
+      setLiveNativeCameraReady(ready);
+      if (ticks >= 16 && !ready) {
+        // Native camera failed to open: use the WebView camera for the in-app
+        // window and for the replay instead of leaving an empty window.
+        void startExtraCameraRecording();
+      }
+      if (ready || ticks >= 16) window.clearInterval(timer);
+    }, 400);
+    return () => window.clearInterval(timer);
+  }, [liveNativeOverlayActive]);
 
   /** Studio mirror preview — a real camera feed, not a placeholder. */
   const stopLivePreview = useCallback(() => {
@@ -4890,7 +4910,7 @@ const CreatePage = () => {
         )}
         {/* Draggable camera window shown while sharing a screen. The same
             window is drawn into the recorded video at the same position. */}
-        {isScreenLive && liveScreenPip && !livePreparing && !liveNativeOverlayActive && (
+        {isScreenLive && liveScreenPip && !livePreparing && (!liveNativeOverlayActive || !liveNativeCameraReady) && (
           <div
             onPointerDown={onCamPointerDown}
             onPointerMove={onCamPointerMove}
@@ -4913,7 +4933,7 @@ const CreatePage = () => {
               playsInline
               className="absolute inset-0 h-full w-full bg-black object-cover"
             />
-            <div className="absolute right-1 top-1 flex gap-1">
+            <div className="eq-fullscreen-close-safe absolute right-1 flex gap-1">
               <button
                 type="button"
                 data-cam-rotate
@@ -4969,7 +4989,7 @@ const CreatePage = () => {
 
         {/* Status strip: uptime, audience, delivery health, title, chat/minimize */}
         {!liveStudioMinimized && (
-          <div className="pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start gap-2 p-4 pt-[max(1rem,env(safe-area-inset-top))]">
+          <div className="eq-fullscreen-top-safe pointer-events-none absolute inset-x-0 top-0 z-20 flex flex-wrap items-start gap-2 px-4 pb-4">
             <span className="pointer-events-auto inline-flex items-center gap-2 rounded-full bg-red-600 px-3 py-1.5 text-xs font-semibold shadow-lg">
               <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-white" /> LIVE {fileVideoFormatSecs(liveElapsed)}
             </span>
@@ -5026,7 +5046,7 @@ const CreatePage = () => {
             variant="ghost"
             onClick={() => void toggleLiveTorch()}
             title={liveTorch ? 'Flash on' : 'Flash off'}
-            className={`absolute right-4 top-[calc(env(safe-area-inset-top,0px)+4.75rem)] z-20 h-11 w-11 rounded-full ${
+            className={`absolute right-4 top-[max(4.75rem,calc(var(--native-safe-top,0px)+1rem),calc(env(safe-area-inset-top,0px)+1rem))] z-20 h-11 w-11 rounded-full ${
               liveTorch ? 'bg-amber-400/30 text-amber-300' : 'bg-black/60 text-white hover:bg-black/80'
             }`}
           >
@@ -6699,7 +6719,7 @@ const CreatePage = () => {
               size="icon"
               variant="ghost"
               onClick={() => setActiveTab('photo')}
-              className="absolute top-[calc(env(safe-area-inset-top,0px)+2.5rem)] left-4 h-10 w-10 rounded-full bg-black/60 text-white hover:bg-black/80"
+              className="absolute left-4 top-[max(2.5rem,calc(var(--native-safe-top,0px)+0.5rem),calc(env(safe-area-inset-top,0px)+0.5rem))] h-10 w-10 rounded-full bg-black/60 text-white hover:bg-black/80"
               title="Close camera"
             >
               <X className="h-6 w-6" />
@@ -6709,7 +6729,7 @@ const CreatePage = () => {
                 size="icon"
                 variant="ghost"
                 onClick={() => void toggleCameraTorch()}
-                className={`absolute top-[calc(env(safe-area-inset-top,0px)+2.5rem)] right-4 h-10 w-10 rounded-full ${cameraTorch ? 'bg-amber-400/30 text-amber-300' : 'bg-black/60 text-white hover:bg-black/80'}`}
+                className={`absolute right-4 top-[max(2.5rem,calc(var(--native-safe-top,0px)+0.5rem),calc(env(safe-area-inset-top,0px)+0.5rem))] h-10 w-10 rounded-full ${cameraTorch ? 'bg-amber-400/30 text-amber-300' : 'bg-black/60 text-white hover:bg-black/80'}`}
                 title={cameraTorch ? 'Flash on' : 'Flash off'}
               >
                 <Zap className="h-6 w-6" />
@@ -6913,7 +6933,7 @@ const CreatePage = () => {
           once recording starts so no Equyvo control appears in the video. */}
       {liveSourceDialogOpen && (
         <div className="fixed inset-0 z-[110] flex flex-col bg-gradient-to-b from-[#0a0a0f] to-black text-white">
-          <div className="flex items-center gap-3 border-b border-white/10 px-5 py-4 pt-[max(1rem,env(safe-area-inset-top))]">
+          <div className="eq-safe-top flex items-center gap-3 border-b border-white/10 px-5 pb-4">
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-red-500/15">
               <Zap className="h-5 w-5 text-red-500" />
             </span>

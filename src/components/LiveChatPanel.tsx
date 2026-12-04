@@ -70,7 +70,7 @@ const LiveChatPanel: React.FC<LiveChatPanelProps> = ({ contentId, onClose, onEnd
       {/* Header is pushed BELOW the device status/notification bar. Previously
           the close control sat at the very top where every mobile/tablet status
           bar swallows taps, trapping people inside the panel while live. */}
-      <div className="flex items-center justify-between border-b border-white/10 px-3 pb-2.5 pt-[calc(env(safe-area-inset-top,0px)+0.875rem)]">
+      <div className="eq-fullscreen-top-safe flex items-center justify-between border-b border-white/10 px-3 pb-2.5">
         <div className="flex items-center gap-2 text-sm font-semibold text-white">
           <MessageCircle className="h-4 w-4 text-red-400" /> Live chat
         </div>
