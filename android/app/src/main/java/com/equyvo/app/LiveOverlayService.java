@@ -1,7 +1,12 @@
 package com.equyvo.app;
 
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
 import android.hardware.Camera;
@@ -56,6 +61,9 @@ public class LiveOverlayService extends Service {
             return START_NOT_STICKY;
         }
         boolean withCamera = intent != null && intent.getBooleanExtra("withCamera", true);
+        // Foreground service: the camera window and LIVE badge must stay alive
+        // after the creator leaves Equyvo while the OS screen recorder runs.
+        startAsForeground();
         try {
             if (withCamera) addCameraWindow();
             addLiveBadge();
@@ -65,6 +73,34 @@ public class LiveOverlayService extends Service {
             removeViews();
         }
         return START_STICKY;
+    }
+
+    private void startAsForeground() {
+        try {
+            Notification notification;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                NotificationChannel channel = new NotificationChannel(
+                        "equyvo_live", "Equyvo Live", NotificationManager.IMPORTANCE_LOW);
+                NotificationManager manager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                if (manager != null) manager.createNotificationChannel(channel);
+                notification = new Notification.Builder(this, "equyvo_live")
+                        .setContentTitle("Equyvo live")
+                        .setContentText("Your screen live session is still running")
+                        .setSmallIcon(android.R.drawable.ic_menu_camera)
+                        .setOngoing(true)
+                        .build();
+            } else {
+                notification = new Notification();
+            }
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(88, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION);
+            } else {
+                startForeground(88, notification);
+            }
+        } catch (Throwable ignored) {
+            // If foreground start is blocked the service still runs while the
+            // screen-recorder service keeps the process alive.
+        }
     }
 
     private WindowManager.LayoutParams baseParams(int w, int h, int extraFlags) {

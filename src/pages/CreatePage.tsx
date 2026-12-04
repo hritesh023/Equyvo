@@ -887,12 +887,18 @@ const CreatePage = () => {
     setContentVisibilityState('public');
   }, []);
 
-  // Leaving the composer (navigation, refresh, app background kill) must end
-  // any live broadcast cleanly: stop the camera/mic and tell the server we are
-  // offline so other accounts stop seeing a phantom live badge.
+  // Navigation / refresh ends a normal live cleanly. A NATIVE screen live is
+  // different: the OS recorder and the floating camera window keep running
+  // after the creator leaves Equyvo, so this cleanup must NOT stop them.
   useEffect(() => () => {
     try {
-      if (liveActiveRef.current || localStorage.getItem('equyvo_active_live')) {
+      let nativeScreenLive = false;
+      const raw = localStorage.getItem('equyvo_active_live');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        nativeScreenLive = parsed?.source === 'screen' && parsed?.relay === false;
+      }
+      if (!nativeScreenLive && (liveActiveRef.current || raw)) {
         localStorage.removeItem('equyvo_active_live');
         window.dispatchEvent(new CustomEvent('userWentOffline', { detail: {} }));
         void api.liveStop().catch(() => {});
@@ -912,7 +918,8 @@ const CreatePage = () => {
     liveRelayRef.current = null;
     releaseScreenPip();
     releaseExtraCamera();
-    stopFloatingOverlay();
+    // The native overlay is deliberately left running for an active native
+    // screen live; ending the live explicitly stops it.
     liveStreamRef.current = null;
     liveRecorderRef.current = null;
     liveActiveRef.current = false;
@@ -4890,30 +4897,32 @@ const CreatePage = () => {
             onPointerUp={onCamPointerUp}
             onPointerCancel={onCamPointerUp}
             className={`absolute z-[28] touch-none overflow-hidden rounded-2xl border-2 border-white/80 bg-black shadow-2xl ${
-              liveCamExpanded ? 'inset-2' : 'w-36 sm:w-48'
+              liveCamExpanded ? 'inset-2' : 'aspect-video w-40 sm:w-56'
             }`}
             style={liveCamExpanded ? undefined : {
-              left: Math.max(0, Math.min((window.innerWidth || 400) - 160, 16 + liveCamOffset.x)),
-              bottom: Math.max(0, Math.min((window.innerHeight || 800) - 260, 112 - liveCamOffset.y)),
+              left: Math.max(0, Math.min((window.innerWidth || 400) - 170, 12 + liveCamOffset.x)),
+              bottom: Math.max(0, Math.min((window.innerHeight || 800) - 180, 100 - liveCamOffset.y)),
             }}
           >
+            {/* The camera fills the ENTIRE window. Controls are small floating
+                chips over the corners, never a separate half-window panel. */}
             <video
               ref={liveCameraPreviewRef}
               autoPlay
               muted
               playsInline
-              className={`w-full bg-black object-cover ${liveCamExpanded ? 'h-full' : 'aspect-video'}`}
+              className="absolute inset-0 h-full w-full bg-black object-cover"
             />
-            <div className="flex items-center justify-between gap-2 bg-black/70 px-2 py-1">
-              <span className="text-[10px] font-medium text-white/90">Your camera · drag to move</span>
+            <div className="absolute right-1 top-1 flex gap-1">
               <button
                 type="button"
                 data-cam-rotate
                 onClick={() => void rotateScreenCamera()}
-                className="rounded bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-white/25"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-sm font-semibold text-white backdrop-blur active:scale-95"
                 title="Switch front / rear camera"
+                aria-label="Switch camera"
               >
-                Rotate
+                ↻
               </button>
               <button
                 type="button"
@@ -4922,9 +4931,11 @@ const CreatePage = () => {
                   liveCamExpandedRef.current = !v;
                   return !v;
                 })}
-                className="rounded bg-white/15 px-2 py-0.5 text-[10px] font-semibold text-white hover:bg-white/25"
+                className="flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-sm font-semibold text-white backdrop-blur active:scale-95"
+                title={liveCamExpanded ? 'Shrink camera' : 'Expand camera'}
+                aria-label={liveCamExpanded ? 'Shrink camera' : 'Expand camera'}
               >
-                {liveCamExpanded ? 'Shrink' : 'Expand'}
+                {liveCamExpanded ? '⤡' : '⤢'}
               </button>
             </div>
           </div>

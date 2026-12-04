@@ -38,7 +38,8 @@
         <!-- Persistent camera + LIVE badge windows during a screen live. -->
         <service
             android:name=".LiveOverlayService"
-            android:exported="false" />
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
