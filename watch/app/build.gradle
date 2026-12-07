@@ -4,14 +4,15 @@ plugins {
 
 android {
     namespace 'com.equyvo.watch'
-    compileSdk 36
+    // Galaxy Store's Wear OS pipeline accepts up to API 35 at present.
+    compileSdk 35
 
     defaultConfig {
         applicationId 'equyvo.acronous.com.watch'
         minSdk 28
-        targetSdk 36
-        versionCode 1
-        versionName '1.0.0'
+        targetSdk 35
+        versionCode 2
+        versionName '1.0.1'
     }
 
     signingConfigs {
