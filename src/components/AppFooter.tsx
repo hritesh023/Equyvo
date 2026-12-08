@@ -82,11 +82,33 @@ const AppFooter: React.FC = () => {
               </ul>
             </nav>
           ))}
+
+          <nav aria-label="Legal" className="min-w-0">
+            <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Legal
+            </h3>
+            <ul className="space-y-2">
+              <li>
+                <a href="https://acronous.com/privacy" className="text-sm text-foreground/80 transition-colors hover:text-primary">Privacy Policy</a>
+              </li>
+              <li>
+                <a href="https://acronous.com/terms" className="text-sm text-foreground/80 transition-colors hover:text-primary">Terms of Service</a>
+              </li>
+              <li>
+                <a href="https://acronous.com/contact" className="text-sm text-foreground/80 transition-colors hover:text-primary">Contact &amp; Support</a>
+              </li>
+            </ul>
+          </nav>
         </div>
 
         <div className="mt-8 flex w-full flex-col gap-2 border-t border-border/40 pt-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <span className="truncate">© {year} Equyvo. All rights reserved.</span>
-          <span className="truncate">Made for every screen — phone, tablet, desktop &amp; external displays.</span>
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <a href="https://acronous.com/privacy" className="hover:text-primary">Privacy</a>
+            <a href="https://acronous.com/terms" className="hover:text-primary">Terms</a>
+            <a href="https://acronous.com/contact" className="hover:text-primary">Contact</a>
+            <a href="mailto:support@acronous.com" className="hover:text-primary">support@acronous.com</a>
+          </span>
         </div>
       </div>
     </footer>

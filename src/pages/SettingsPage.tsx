@@ -787,6 +787,20 @@ const SettingsPage = () => {
         </CardContent>
       </Card>
 
+      {/* Legal — visible on phones too, where the desktop footer is hidden. */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Legal &amp; support</CardTitle>
+          <CardDescription>Policies and ways to reach us</CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <a href="https://acronous.com/privacy" target="_blank" rel="noopener noreferrer" className="block text-sm text-foreground/85 underline-offset-4 hover:underline">Privacy Policy</a>
+          <a href="https://acronous.com/terms" target="_blank" rel="noopener noreferrer" className="block text-sm text-foreground/85 underline-offset-4 hover:underline">Terms of Service</a>
+          <a href="https://acronous.com/contact" target="_blank" rel="noopener noreferrer" className="block text-sm text-foreground/85 underline-offset-4 hover:underline">Contact &amp; Support</a>
+          <a href="mailto:support@equyvo.app" className="block text-sm text-foreground/85 underline-offset-4 hover:underline">support@equyvo.app</a>
+        </CardContent>
+      </Card>
+
       {/* Sign Out */}
       <Card>
         <CardContent className="pt-6">
