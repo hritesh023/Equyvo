@@ -107,7 +107,7 @@ const AppFooter: React.FC = () => {
             <a href="https://acronous.com/privacy" className="hover:text-primary">Privacy</a>
             <a href="https://acronous.com/terms" className="hover:text-primary">Terms</a>
             <a href="https://acronous.com/contact" className="hover:text-primary">Contact</a>
-            <a href="mailto:support@acronous.com" className="hover:text-primary">support@acronous.com</a>
+            <a href="mailto:enterprise@acronous.com" className="hover:text-primary">enterprise@acronous.com</a>
           </span>
         </div>
       </div>
