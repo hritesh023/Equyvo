@@ -1,0 +1,35 @@
+{
+  "name": "equyvo-windows",
+  "version": "1.5.3",
+  "description": "Equyvo desktop wrapper for Windows — loads the live Equyvo web app.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win --x64 --publish never"
+  },
+  "build": {
+    "appId": "equyvo.acronous.com.desktop",
+    "productName": "Equyvo",
+    "copyright": "Copyright © 2026 Acronous",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "icon.ico"
+    ],
+    "win": {
+      "target": [{ "target": "portable", "arch": ["x64"] }],
+      "icon": "icon.ico"
+    },
+    "portable": {
+      "artifactName": "Equyvo-Portable.exe"
+    }
+  },
+  "devDependencies": {
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8"
+  }
+}
