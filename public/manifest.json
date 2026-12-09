@@ -7,6 +7,19 @@
   "background_color": "#0a0a0a",
   "theme_color": "#0a0a0a",
   "orientation": "portrait-primary",
+  "lang": "en",
+  "categories": [
+    "entertainment",
+    "multimedia",
+    "music",
+    "network",
+    "networking",
+    "photo",
+    "photo & video",
+    "social",
+    "social networking",
+    "video"
+  ],
   "icons": [
     {
       "src": "/icons/favicon-32.png",

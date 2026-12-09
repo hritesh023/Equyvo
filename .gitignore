@@ -48,3 +48,6 @@ app-icon.png
 # uploaded to Play Console per release — never committed)
 equyvo-mapping-*.txt
 
+
+# Visual Studio cache
+.vs/
