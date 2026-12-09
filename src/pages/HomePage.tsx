@@ -36,9 +36,6 @@ import { sharePost } from '@/utils/share';
 import InAppShareSheet from '@/components/InAppShareSheet';
 import { brainFeedSuggest, brainLearn } from '@/lib/brain';
 import { sendHumanEval, evalVote, evalLike } from '@/lib/human-eval';
-// Native advanced ad is now shown once at app open (see App.tsx) instead of
-// being re-injected into the feed on every navigation.
-
 const HomePage = () => {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
@@ -1138,8 +1135,6 @@ const HomePage = () => {
             isMomentsPage={false}
           />
         )}
-
-        {/* Native advanced ad moved to a single app-open slot (App.tsx). */}
 
         {/* Main Feed with For You, Following, and optionally Chats tabs */}
         <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as 'foryou' | 'following' | 'chats')} className="w-full">

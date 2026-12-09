@@ -1,19 +1,13 @@
 // ── Equyvo Ads configuration ────────────────────────────────────────────────
 // AdMob IDs provided by the app owner. PUBLIC values (safe to ship in client).
-// App ID goes in AndroidManifest / Info.plist. Ad unit is Native Advanced.
+// Native Advanced ads are not used: only interstitial and rewarded units.
 
 export const ADMOB_APP_ID =
   import.meta.env.VITE_ADMOB_APP_ID || 'ca-app-pub-8929153950560106~1331220851';
 
-export const ADMOB_NATIVE_AD_UNIT_ID =
-  import.meta.env.VITE_ADMOB_NATIVE_AD_UNIT ||
-  'ca-app-pub-8929153950560106/2676092115';
-
-// Google test IDs — automatically used in dev / localhost so real impressions
-// are never generated during development (AdMob policy).
 export const TEST_APP_ID = 'ca-app-pub-3940256099942544~3347511713';
-export const TEST_NATIVE_AD_UNIT_ID = 'ca-app-pub-3940256099942544/2247696110';
-// Google's official interstitial test unit (used on native dev builds).
+
+/** Google's official interstitial test unit (used on native dev builds). */
 export const TEST_INTERSTITIAL_AD_UNIT_ID = 'ca-app-pub-3940256099942544/1033173712';
 
 /**
@@ -44,47 +38,8 @@ export function admobTestDevices(): string[] {
     .filter(Boolean);
 }
 
-// ── AdSense for Web (the format that earns on equyvo.com) ─────────────────
-// AdMob Native Advanced has NO web SDK — that is why the web build could only
-// ever show the Equyvo house promo. On web, in-feed earning comes from
-// AdSense (display ads inside <ins> slots). Native apps keep using AdMob.
-export const ADSENSE_CLIENT_ID =
-  import.meta.env.VITE_ADSENSE_CLIENT || '';
-export const ADSENSE_SLOT =
-  import.meta.env.VITE_ADSENSE_SLOT || '';
-
-/** True when a real AdSense slot is configured (never true with test IDs). */
-export function isAdSenseConfigured(): boolean {
-  return (
-    ADSENSE_CLIENT_ID.startsWith('ca-pub-') && ADSENSE_SLOT.trim() !== ''
-  );
-}
-
 export const ADS_ENABLED =
   (import.meta.env.VITE_ADS_ENABLED ?? 'true') !== 'false';
-
-/**
- * UX-first placement policy (the "no frustration" rules):
- * - NEVER pre-roll (no ad before a video starts)
- * - NEVER mid-roll (no ad interrupting playback, no overlay on video)
- * - ONLY in-feed native cards that look like regular posts and are
- *   clearly labelled "Sponsored", dismissible, and spaced out.
- * - First ad only after N organic items, then every M items, capped per feed.
- */
-export const AD_POLICY = {
-  /** Organic items before the first ad appears. */
-  FIRST_AD_AFTER: 6,
-  /** Gap between subsequent ads (organic items). */
-  REPEAT_EVERY: 8,
-  /** Max native ads per feed render (Free plan). */
-  MAX_ADS_PER_FEED: 3,
-  /** Ad-light (Plus plan) multiplier — ads are 2x sparser. */
-  PLUS_SPACING_MULTIPLIER: 2,
-  /** Min seconds between two counted impressions in the same session. */
-  IMPRESSION_COOLDOWN_SEC: 90,
-  /** Moments vertical feed: organic clips between sponsored slides. */
-  MOMENTS_AD_EVERY: 8,
-} as const;
 
 export type PlanId =
   | 'eq_free'
@@ -95,18 +50,11 @@ export type PlanId =
   | string;
 
 const AD_FREE_PLANS = new Set(['eq_premium', 'eq_creator', 'eq_creator_pro', 'eq_business']);
-const AD_LIGHT_PLANS = new Set(['eq_plus']);
 
 /** Premium / Creator plans never see ads. */
 export function isAdFreePlan(plan?: string | null): boolean {
   if (!plan) return false;
   return AD_FREE_PLANS.has(plan);
-}
-
-/** Plus plan sees "ad-light" (half the density). */
-export function isAdLightPlan(plan?: string | null): boolean {
-  if (!plan) return false;
-  return AD_LIGHT_PLANS.has(plan);
 }
 
 export function shouldShowAds(plan?: string | null): boolean {
@@ -119,37 +67,9 @@ export function shouldShowAds(plan?: string | null): boolean {
   return true;
 }
 
-/** Effective spacing for a plan (Plus = sparser). */
-export function spacingForPlan(plan?: string | null): {
-  firstAfter: number;
-  repeatEvery: number;
-  maxAds: number;
-} {
-  if (isAdLightPlan(plan)) {
-    return {
-      firstAfter: AD_POLICY.FIRST_AD_AFTER * AD_POLICY.PLUS_SPACING_MULTIPLIER,
-      repeatEvery: AD_POLICY.REPEAT_EVERY * AD_POLICY.PLUS_SPACING_MULTIPLIER,
-      maxAds: 2,
-    };
-  }
-  return {
-    firstAfter: AD_POLICY.FIRST_AD_AFTER,
-    repeatEvery: AD_POLICY.REPEAT_EVERY,
-    maxAds: AD_POLICY.MAX_ADS_PER_FEED,
-  };
-}
-
-/** Use Google test IDs on localhost / dev builds (AdMob policy). */
-// The app must ONLY ever serve REAL ads — never Google test/sample ads.
-// Test units are disabled in all environments (dev included) per product
-// requirement: "only real ads should occur in the app, no test ads".
+/** The app must ONLY ever serve REAL ads — never Google test/sample ads. */
 export function isDevEnvironment(): boolean {
   return false;
-}
-
-export function effectiveAdUnitId(): string {
-  if (isDevEnvironment()) return TEST_NATIVE_AD_UNIT_ID;
-  return ADMOB_NATIVE_AD_UNIT_ID;
 }
 
 /** Interstitial unit actually requested (test unit on dev builds). */

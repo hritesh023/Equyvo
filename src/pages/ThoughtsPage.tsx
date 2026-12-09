@@ -50,10 +50,6 @@ import { navigateToProfile, ownerIdOf } from '@/utils/profile-navigation';
 import { userNameOf, avatarOfUser } from '@/lib/identity';
 import { shareItem } from '@/utils/share';
 import { useMemo } from 'react';
-import { withInFeedAds } from '@/lib/feed-ads';
-import { shouldShowAds } from '@/lib/ads-config';
-import { useAdPlan } from '@/hooks/use-ad-plan';
-import InFeedAdGate from '@/components/ads/InFeedAdGate';
 import { resolveAvatar } from '@/utils/avatar';
 import MediaPreview from '@/components/MediaPreview';
 import { canReactTo, persistReaction, removeReaction, reactedCopyId, REACTION_LABEL } from '@/lib/reactions';
@@ -294,22 +290,14 @@ const ThoughtsPage = memo(() => {
     };
   }, [fetchTrending]);
 
-  // ── UX-friendly native ads: in-feed slots only, never on video ──
-  const adPlan = useAdPlan();
+  // Feed rows now contain only real organic content — no ad slots.
   const thoughtRows = useMemo(
-    () =>
-      shouldShowAds(adPlan)
-        ? withInFeedAds(thoughts, {
-            placement: 'thoughts-feed',
-            plan: adPlan,
-            keyOf: (t) => (t as Thought).id,
-          })
-        : thoughts.map((value) => ({
-            kind: 'content' as const,
-            value,
-            key: value.id,
-          })),
-    [thoughts, adPlan],
+    () => thoughts.map((value) => ({
+      kind: 'content' as const,
+      value,
+      key: value.id,
+    })),
+    [thoughts],
   );
 
   const fetchThoughts = useCallback(async () => {
@@ -948,9 +936,6 @@ const ThoughtsPage = memo(() => {
           </div>
         ) : (
             thoughtRows.map((row) => {
-            if (row.kind === 'ad') {
-              return <InFeedAdGate key={row.key} placement="thoughts-feed" />;
-            }
             const thought = row.value;
             return (
             <Card key={thought.id} className="overflow-hidden hover:shadow-lg transition-shadow">

@@ -20,10 +20,6 @@ import { navigateToProfile, ownerIdOf } from '@/utils/profile-navigation';
 import { deleteContent } from '@/utils/delete';
 import { Post } from '@/types';
 import { useMemo } from 'react';
-import { withInFeedAds } from '@/lib/feed-ads';
-import { shouldShowAds } from '@/lib/ads-config';
-import { useAdPlan } from '@/hooks/use-ad-plan';
-import InFeedAdGate from './ads/InFeedAdGate';
 import { resolveMediaFields } from '@/lib/media';
 import { toCount } from '@/lib/count';
 import { canReactTo } from '@/lib/reactions';
@@ -103,22 +99,14 @@ const FollowingFeed: React.FC<FollowingFeedProps> = ({
     [posts, followingSet],
   );
 
-  // ── UX-friendly native ads: in-feed slots only, never on video ──
-  const adPlan = useAdPlan();
+  // Feed rows now contain only real organic content — no ad slots.
   const feedRows = useMemo(
-    () =>
-      shouldShowAds(adPlan)
-        ? withInFeedAds(followingPosts, {
-            placement: 'home-following',
-            plan: adPlan,
-            keyOf: (p) => (p as Post).id,
-          })
-        : followingPosts.map((value) => ({
-            kind: 'content' as const,
-            value,
-            key: value.id,
-          })),
-    [posts, followingAccounts, adPlan],
+    () => followingPosts.map((value) => ({
+      kind: 'content' as const,
+      value,
+      key: value.id,
+    })),
+    [posts, followingAccounts],
   );
 
   const handleComment = (postId: string, postUser: string) => {
@@ -222,9 +210,6 @@ const FollowingFeed: React.FC<FollowingFeedProps> = ({
         ) : (
           <div className="space-y-4">
             {feedRows.map((row) => {
-              if (row.kind === 'ad') {
-                return <InFeedAdGate key={row.key} placement="home-following" />;
-              }
               const post = row.value;
               return (
               <Card key={post.id} className="p-4 slide-up border-l-4 border-l-blue-400">

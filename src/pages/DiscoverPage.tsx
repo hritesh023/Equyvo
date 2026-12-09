@@ -27,7 +27,6 @@ import { shareItem } from '@/utils/share';
 import { isBlockedContent } from '@/utils/delete';
 import { formatTimeAgo } from '@/lib/utils';
 import type { FullscreenContent, ContentType } from '@/types';
-// Native advanced ad is now shown once at app open (see App.tsx).
 import { allowedForSurface, creatorOf, imageUrlOf, timeOf, videoUrlOf } from '@/lib/feed-store';
 import { resolveMediaFields, formatWatchTime } from '@/lib/media';
 import { toCount } from '@/lib/count';
@@ -1543,8 +1542,6 @@ avatar: m.avatar || m.user?.avatar || '',
         </TabsContent>
       </Tabs>
 
-      {/* Native advanced ad moved to a single app-open slot (App.tsx). */}
-      
       {/* Fullscreen Viewer */}
       {fullscreenContent && (
         <FullscreenViewer

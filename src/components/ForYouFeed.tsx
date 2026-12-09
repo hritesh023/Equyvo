@@ -20,10 +20,6 @@ import { deleteContent } from '@/utils/delete';
 import { Post } from '@/types';
 import { navigateToProfile, ownerIdOf } from '@/utils/profile-navigation';
 import { useMemo } from 'react';
-import { withInFeedAds } from '@/lib/feed-ads';
-import { shouldShowAds } from '@/lib/ads-config';
-import { useAdPlan } from '@/hooks/use-ad-plan';
-import InFeedAdGate from './ads/InFeedAdGate';
 import { resolveMediaFields } from '@/lib/media';
 import { toCount } from '@/lib/count';
 import { canReactTo } from '@/lib/reactions';
@@ -106,22 +102,14 @@ const ForYouFeed: React.FC<ForYouFeedProps> = ({
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingPost, setEditingPost] = useState<Post | null>(null);
 
-  // ── UX-friendly native ads: in-feed slots only, never on video ──
-  const adPlan = useAdPlan();
+  // Feed rows now contain only real organic content — no ad slots.
   const feedRows = useMemo(
-    () =>
-      shouldShowAds(adPlan)
-        ? withInFeedAds(recommendedPosts, {
-            placement: 'home-foryou',
-            plan: adPlan,
-            keyOf: (p) => (p as Post).id,
-          })
-        : recommendedPosts.map((value) => ({
-            kind: 'content' as const,
-            value,
-            key: value.id,
-          })),
-    [recommendedPosts, adPlan],
+    () => recommendedPosts.map((value) => ({
+      kind: 'content' as const,
+      value,
+      key: value.id,
+    })),
+    [recommendedPosts],
   );
 
   // Content recommendation algorithm
@@ -290,9 +278,6 @@ const ForYouFeed: React.FC<ForYouFeedProps> = ({
         ) : (
           <div className="space-y-4">
             {feedRows.map((row) => {
-              if (row.kind === 'ad') {
-                return <InFeedAdGate key={row.key} placement="home-foryou" />;
-              }
               const post = row.value;
               return (
               <Card key={post.id} className="p-4 slide-up border-l-4 border-l-yellow-400">

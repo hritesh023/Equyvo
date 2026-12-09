@@ -43,8 +43,6 @@ import { useIsMobile } from './hooks/use-mobile';
 import { useIsTablet } from './hooks/use-tablet';
 import { useNavMode } from './hooks/use-nav-mode';
 import { initializeAds } from './lib/admob-service';
-import AppOpenAd from './components/AppOpenAd';
-import { useAdPlan } from './hooks/use-ad-plan';
 import { useInterstitialAds } from './hooks/use-interstitial-ads';
 import { initBackNavigation, setGoBack, trackNavigation } from './lib/back-navigation';
 
@@ -204,7 +202,6 @@ const AppContent = () => {
   }, [navigate]);
 
   // Interstitial ads at natural breaks (Free tier only, never during content).
-  const adPlan = useAdPlan();
   useInterstitialAds();
 
   // Set sidebar initial state based on device
@@ -664,7 +661,6 @@ const AppContent = () => {
             screen overlays (notification panel, fullscreen viewers)
             anchor themselves via .nav-top-safe/.nav-bottom-safe. */}
         <main ref={setMainRef} className={`flex-1 w-full min-h-0 overflow-y-auto ${isMobile ? 'overscroll-contain pb-8' : ''} edge-fill`} style={{ touchAction: 'pan-y', overflowX: 'hidden' }} onTouchStart={handleMainTouchStart} onTouchMove={handleMainTouchMove} onTouchEnd={handleMainTouchEnd} onTouchCancel={handleMainTouchCancel}>
-        <AppOpenAd />
         {/* Page-local boundary: a failure in one route renders an inline
             recovery card (navbar/bottom nav stay usable) and resets on the
             next navigation instead of a full-app "reload" wall. */}
