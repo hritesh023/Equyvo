@@ -9,6 +9,7 @@ import type {
   MaxAdContentRating,
 } from '@capacitor-community/admob';
 import {
+  admobTestDevices,
   effectiveInterstitialAdUnitId,
   effectiveRewardedAdUnitId,
   personalizedAdsEnabled,
@@ -94,6 +95,18 @@ export function initializeAds(): Promise<boolean> {
         testingDevices: [],
       };
       await plugin.initialize(options as unknown as Record<string, unknown>);
+      // Global request configuration: content rating cap + the owner's real
+      // test devices (so development never generates real impressions).
+      try {
+        await plugin.setRequestConfiguration?.({
+          maxAdContentRating: 'General',
+          tagForChildDirectedTreatment: false,
+          tagForUnderAgeOfConsent: false,
+          testDeviceIdentifiers: admobTestDevices(),
+        });
+      } catch {
+        /* configuration is best-effort */
+      }
       // UMP consent (EEA/GDPR): resolves immediately where no Funding
       // Choices message is configured. Non-fatal everywhere.
       try {
@@ -129,6 +142,38 @@ let rewardedPreparePromise: Promise<boolean> | null = null;
 let lastInterstitialShownAt = 0;
 const INTERSTITIAL_MIN_INTERVAL_MS = 90 * 1000; // 90 seconds between shows
 
+/**
+ * Bind the native load/show/dismiss/fail events ONCE. Without this, a load
+ * that fails asynchronously left the state at "prepared" forever, so the
+ * next show silently failed with no retry.
+ */
+let adEventsBound = false;
+function bindAdEvents(plugin: AdMobPlugin): void {
+  if (adEventsBound || !plugin.addListener) return;
+  adEventsBound = true;
+  const on = async (event: string, cb: () => void) => {
+    try { await plugin.addListener?.(event, cb); } catch { /* optional */ }
+  };
+  void on('interstitialAdFailedToLoad', () => {
+    interstitialState = 'idle';
+    interstitialAdId = null;
+  });
+  void on('interstitialAdDismissed', () => {
+    interstitialState = 'idle';
+    interstitialAdId = null;
+  });
+  void on('onRewardedVideoAdFailedToLoad', () => {
+    rewardedState = 'idle';
+    rewardedAdId = null;
+  });
+  void on('onRewardedVideoAdDismissed', () => {
+    if (rewardedState !== 'showing') {
+      rewardedState = 'idle';
+      rewardedAdId = null;
+    }
+  });
+}
+
 /** Prepare exactly one interstitial at a time. Multiple lifecycle hooks may
  *  request a preload together; they must await the same native ad instead of
  *  replacing each other's prepared slot. */
@@ -143,6 +188,7 @@ export async function prepareInterstitial(): Promise<boolean> {
       if (!(await initializeAds())) return false;
       const { plugin } = await loadPlugin();
       if (!plugin?.prepareInterstitial) return false;
+      bindAdEvents(plugin);
       const info = await plugin.prepareInterstitial({
         adId: configuredId,
         isTesting: false,
@@ -226,6 +272,7 @@ export async function prepareRewardedAd(): Promise<boolean> {
       if (!(await initializeAds())) return false;
       const { plugin } = await loadPlugin();
       if (!plugin?.prepareRewardVideoAd) return false;
+      bindAdEvents(plugin);
       const info = await plugin.prepareRewardVideoAd({
         adId: configuredId,
         isTesting: false,
