@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Package
+  xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
+  xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
+  xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
+  IgnorableNamespaces="uap rescap">
+
+  <!--
+    Equyvo desktop package manifest.
+
+    BEFORE SUBMITTING: replace these three values with the exact identity
+    from Partner Center -> Product identity:
+      Identity Name      = Package/Identity/Name
+      Identity Publisher = Package/Identity/Publisher  (must match your
+                           SHA256 code-signing certificate subject exactly)
+      DisplayName        = Package/Properties/DisplayName
+    Version must be x.y.z.0 and higher than every previously uploaded build.
+  -->
+  <Identity
+    Name="Acronous.Equyvo"
+    Publisher="CN=Acronous"
+    Version="1.5.5.0"
+    ProcessorArchitecture="x64" />
+
+  <Properties>
+    <DisplayName>Equyvo</DisplayName>
+    <PublisherDisplayName>Acronous</PublisherDisplayName>
+    <Logo>Assets\StoreLogo.png</Logo>
+    <Description>Equyvo - share stories, moments and thoughts with people who matter.</Description>
+  </Properties>
+
+  <Dependencies>
+    <TargetDeviceFamily Name="Windows.Desktop" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" />
+  </Dependencies>
+
+  <Resources>
+    <Resource Language="en-us" />
+  </Resources>
+
+  <Applications>
+    <Application Id="App" Executable="Equyvo.exe" EntryPoint="Windows.FullTrustApplication">
+      <uap:VisualElements
+        DisplayName="Equyvo"
+        Description="Equyvo - share stories, moments and thoughts with people who matter."
+        BackgroundColor="#0a0a0f"
+        Square44x44Logo="Assets\Square44x44Logo.png"
+        Square150x150Logo="Assets\Square150x150Logo.png">
+        <uap:DefaultTile
+          Wide310x150Logo="Assets\Wide310x150Logo.png"
+          Square310x310Logo="Assets\LargeTile.png"
+          Square71x71Logo="Assets\SmallTile.png"
+          ShortName="Equyvo">
+          <uap:ShowNameOnTiles>
+            <uap:ShowOn Tile="square150x150Logo" />
+            <uap:ShowOn Tile="wide310x150Logo" />
+          </uap:ShowNameOnTiles>
+        </uap:DefaultTile>
+        <uap:SplashScreen Image="Assets\SplashScreen.png" />
+      </uap:VisualElements>
+    </Application>
+  </Applications>
+
+  <Capabilities>
+    <!-- Required for a packaged Win32 (Electron) app that runs with full trust. -->
+    <rescap:Capability Name="runFullTrust" />
+  </Capabilities>
+</Package>
