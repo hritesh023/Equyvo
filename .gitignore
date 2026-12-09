@@ -40,6 +40,10 @@ bisect-tmp.tsx
 *.aab
 *.keystore
 app-icon.png
+# Windows installers exceed GitHub's 100MB file limit - distribute, don't commit
+*.appx
+*.msi
+*.msix
 # R8 obfuscation mapping for Play Console de-obfuscation (local artifact,
 # uploaded to Play Console per release — never committed)
 equyvo-mapping-*.txt

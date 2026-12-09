@@ -1,12 +1,14 @@
 {
   "name": "equyvo-windows",
-  "version": "1.5.4",
+  "version": "1.5.5",
   "description": "Equyvo desktop wrapper for Windows — loads the live Equyvo web app.",
+  "author": "Acronous",
   "main": "main.js",
   "private": true,
   "scripts": {
     "start": "electron .",
-    "build": "electron-builder --win --x64 --publish never"
+    "build": "electron-builder --win --x64 --publish never",
+    "build:appx": "electron-builder --win appx --x64 --publish never"
   },
   "build": {
     "appId": "equyvo.acronous.com.desktop",
@@ -21,8 +23,26 @@
       "icon.ico"
     ],
     "win": {
-      "target": [{ "target": "portable", "arch": ["x64"] }],
+      "target": [{ "target": "msi", "arch": ["x64"] }],
       "icon": "icon.ico"
+    },
+    "msi": {
+      "oneClick": false,
+      "perMachine": false,
+      "artifactName": "Equyvo-Setup-${version}.msi",
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "additionalLightArgs": ["-sval"]
+    },
+    "appx": {
+      "applicationId": "Acronous.Equyvo",
+      "identityName": "Acronous.Equyvo",
+      "publisher": "CN=Acronous",
+      "publisherDisplayName": "Acronous",
+      "displayName": "Equyvo",
+      "showNameOnTiles": true,
+      "languages": ["en-US"],
+      "backgroundColor": "#0a0a0f"
     },
     "portable": {
       "artifactName": "Equyvo-Portable.exe"
