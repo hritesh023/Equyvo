@@ -9,6 +9,7 @@ import { ensureThread, sendChatMessage } from '@/lib/chat';
 import api from '@/lib/api';
 import { showSuccess, showError } from '@/utils/toast';
 import { openShareSheet } from '@/utils/share';
+import { useBackOverlay } from '@/lib/back-navigation';
 
 export interface ShareSheetPayload {
   id?: string;
@@ -49,6 +50,9 @@ const InAppShareSheet: React.FC<Props> = ({ open, onClose, payload, onShared }) 
     })();
     return () => { cancelled = true; };
   }, [open, tab]);
+
+  // Android back closes the share sheet instead of navigating away.
+  useBackOverlay(open, () => { onClose(); return true; });
 
   if (!open) return null;
 

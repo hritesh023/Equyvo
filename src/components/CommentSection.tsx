@@ -17,6 +17,7 @@ import { myCommentIdentity, refreshMyCommentIdentity, type CommentIdentity } fro
 import { resolveAvatar, avatarInitials } from '@/utils/avatar';
 import { navigateToProfile } from '@/utils/profile-navigation';
 import { shareCommentItem } from '@/utils/share';
+import { useBackOverlay } from '@/lib/back-navigation';
 
 interface CommentReply {
   id: string;
@@ -101,6 +102,13 @@ const CommentSection: React.FC<CommentSectionProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+
+  // Android back: close the topmost comment layer instead of leaving the page.
+  useBackOverlay(isOpen, () => {
+    if (superchatOpen) { setSuperchatOpen(false); return true; }
+    onClose();
+    return true;
+  });
 
   const load = useCallback(async () => {
     if (!postId) return;
