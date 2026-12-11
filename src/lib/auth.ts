@@ -1,6 +1,7 @@
 // Auth now uses Equyvo's own backend (no Cognito, no email verification).
 // Kept as a thin HTTP client over /api/auth/*.
 import { API_BASE } from './api-base';
+import { getCurrentSession } from './aws';
 
 // Auth calls must never hang the splash screen or a sign-in button. 15s is
 // long enough for a weak mobile network, short enough to show a real error.
@@ -213,6 +214,19 @@ function decodeCentralJWT(token: string): User | null {
 }
 
 export async function checkAuthStatus(): Promise<AuthState> {
+  // Silent Cognito refresh FIRST: an access token expires after about an
+  // hour, but the refresh token stays valid for weeks. Without this, closing
+  // and reopening the desktop app asked an already-signed-in user for their
+  // password again. A failed refresh (offline / no session) keeps the stored
+  // token so the cached identity below still works.
+  if (getToken()) {
+    try {
+      const session = await getCurrentSession();
+      const s = session as unknown as { isValid?: () => boolean; getAccessToken?: () => { getJwtToken?: () => string } } | null;
+      const fresh = s && s.isValid?.() ? s.getAccessToken?.()?.getJwtToken?.() : null;
+      if (fresh) storeToken(fresh);
+    } catch { /* offline: keep the stored token */ }
+  }
   const t = getToken();
   if (t) {
     // Central SSO token (?token= from the Acronous dashboard) is a JWT we can
@@ -232,13 +246,20 @@ export async function checkAuthStatus(): Promise<AuthState> {
         storeUser(user);
         return { user, isLoading: false, isAuthenticated: true };
       }
-      // A definitive rejection means this device's session is dead. Drop the
-      // token and the cached identity so the app asks for a fresh sign-in
-      // instead of pretending to be signed in while every write 401s.
+      // A 401 only means the session is dead if Cognito cannot refresh it.
+      // Clearing the identity while a valid refresh token exists is what
+      // forced a second sign-in on every desktop relaunch.
       if (r.status === 401 && !centralUser) {
-        storeToken(null);
-        clearStoredUser();
-        return { user: null, isLoading: false, isAuthenticated: false };
+        let refreshable = false;
+        try {
+          const session = await getCurrentSession();
+          refreshable = !!session;
+        } catch { refreshable = false; }
+        if (!refreshable) {
+          storeToken(null);
+          clearStoredUser();
+          return { user: null, isLoading: false, isAuthenticated: false };
+        }
       }
     } catch { /* network/timeout — keep the cached session below */ }
     if (centralUser) {
@@ -435,6 +456,18 @@ export function hasStoredUser(): boolean {
  * subscription screen. This tries a silent Cognito refresh before giving up.
  */
 export async function getAuthToken(): Promise<string | null> {
+  // Actually perform the silent Cognito refresh this function documents:
+  // a valid refresh token yields a fresh access token instead of an expired
+  // one that would 401 every billing call after a relaunch.
+  try {
+    const session = await getCurrentSession();
+    const s = session as unknown as { isValid?: () => boolean; getAccessToken?: () => { getJwtToken?: () => string } } | null;
+    const fresh = s && s.isValid?.() ? s.getAccessToken?.()?.getJwtToken?.() : null;
+    if (fresh) {
+      storeToken(fresh);
+      return fresh;
+    }
+  } catch { /* offline / no session: fall back to the stored token */ }
   return getToken();
 }
 

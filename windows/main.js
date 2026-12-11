@@ -12,16 +12,41 @@ function createWindow() {
     title: 'Equyvo',
     icon: path.join(__dirname, 'icon.ico'),
     backgroundColor: '#0a0a0f',
+    // Hidden menu bar, but the menu keeps standard accelerators (Ctrl+C/V/A,
+    // zoom, reload) working exactly like in a browser.
+    autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
       webSecurity: true,
+      // Typing suggestions (spellcheck/autocorrect) work in the desktop app
+      // exactly like in the browser build.
+      spellcheck: true,
     },
   });
 
-  Menu.setApplicationMenu(null);
+  // Enable the built-in spellchecker with the system language so text inputs
+  // get suggestions. Electron ships no password/form autofill provider, so
+  // saved-form autofill remains a browser-only feature.
+  try {
+    const ses = win.webContents.session;
+    ses.setSpellCheckerEnabled(true);
+    const available = ses.availableSpellCheckerLanguages || [];
+    const wanted = ['en-US', 'en-GB'].filter((l) => available.includes(l));
+    if (wanted.length) ses.setSpellCheckerLanguages(wanted);
+  } catch { /* spellcheck is best-effort */ }
+
+  // A hidden but existing menu: removing it entirely disabled clipboard and
+  // zoom keyboard shortcuts on Windows, which made the desktop app feel
+  // worse than the website.
+  Menu.setApplicationMenu(Menu.buildFromTemplate([
+    { role: 'editMenu' },
+    { role: 'viewMenu' },
+    { role: 'windowMenu' },
+  ]));
+  win.setMenuBarVisibility(false);
   win.loadURL(APP_URL);
 
   // Open external links in the system browser, not inside the app window.

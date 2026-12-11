@@ -520,7 +520,10 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
           scrollable history stays above the mobile keyboard. */}
       {isOpen && (
         <div
-          className="mt-2 bg-background/95 backdrop-blur-lg border border-border/50 rounded-lg shadow-2xl overflow-hidden"
+          // Desktop/tablet: absolutely positioned under the field so the
+          // header and page content NEVER get pushed down when the search bar
+          // is clicked. Mobile keeps the inline flow (sized to the keyboard).
+          className="mt-2 bg-background/95 backdrop-blur-lg border border-border/50 rounded-lg shadow-2xl overflow-hidden md:absolute md:left-0 md:right-0 md:top-full md:z-[70] md:mt-1"
           style={{ maxHeight: Math.max(240, visibleHeight - 140) }}
         >
           <div
