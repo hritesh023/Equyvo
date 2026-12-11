@@ -1,2 +1,0 @@
-equyvo.acronous.com.watch:style/WatchTheme = 0x7f020000
-equyvo.acronous.com.watch:string/app_name = 0x7f010000

@@ -1,8 +1,0 @@
-com.equyvo.watch.app-pngs-0 C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\build\generated\res\pngs\release
-com.equyvo.watch.app-resValues-1 C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\build\generated\res\resValues\release
-com.equyvo.watch.app-updated_navigation_xml-2 C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\build\generated\updated_navigation_xml\release
-com.equyvo.watch.app-packageReleaseResources-3 C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\build\intermediates\incremental\release\packageReleaseResources\merged.dir
-com.equyvo.watch.app-packageReleaseResources-4 C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\build\intermediates\incremental\release\packageReleaseResources\stripped.dir
-com.equyvo.watch.app-release-5 C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\build\intermediates\merged_res\release\mergeReleaseResources
-com.equyvo.watch.app-main-6 C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\res
-com.equyvo.watch.app-release-7 C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\release\res
