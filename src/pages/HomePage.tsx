@@ -36,6 +36,7 @@ import { sharePost } from '@/utils/share';
 import InAppShareSheet from '@/components/InAppShareSheet';
 import { brainFeedSuggest, brainLearn } from '@/lib/brain';
 import { sendHumanEval, evalVote, evalLike } from '@/lib/human-eval';
+import { useBackOverlay } from '@/lib/back-navigation';
 const HomePage = () => {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
@@ -69,6 +70,29 @@ const HomePage = () => {
       setActiveTab('foryou');
     }
   }, [showChatsTab, activeTab]);
+
+  // Android back while on the Chats tab: leave the tab and return to the tab
+  // the user was on before opening Chats. Without this the hardware back went
+  // through the browser history to whatever route happened to be before Home
+  // (usually Discover), skipping the tab the user actually came from.
+  const [chatConversationOpen, setChatConversationOpen] = useState(false);
+  useEffect(() => {
+    const handler = (e: Event) => {
+      setChatConversationOpen(!!(e as CustomEvent)?.detail?.open);
+    };
+    window.addEventListener('equyvo:chat-open', handler);
+    return () => window.removeEventListener('equyvo:chat-open', handler);
+  }, []);
+  const prevTabRef = useRef<'foryou' | 'following'>('foryou');
+  useEffect(() => {
+    if (activeTab !== 'chats') prevTabRef.current = activeTab;
+  }, [activeTab]);
+  // The open conversation registers its own back handler (ChatSidebar), so
+  // the tab handler steps aside while a conversation is open.
+  useBackOverlay(activeTab === 'chats' && !chatConversationOpen, () => {
+    setActiveTab(prevTabRef.current);
+    return true;
+  });
   // Persisted follow graph — Following tab filters on this (was hardcoded []).
   const [followingAccounts, setFollowingAccounts] = useState<string[]>(() => {
     try { return getFollowing(); } catch { return []; }

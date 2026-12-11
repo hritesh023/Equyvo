@@ -24,7 +24,8 @@
     ],
     "win": {
       "target": [{ "target": "msi", "arch": ["x64"] }],
-      "icon": "icon.ico"
+      "icon": "icon.ico",
+      "signingHashAlgorithms": ["sha256"]
     },
     "msi": {
       "oneClick": false,

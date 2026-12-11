@@ -20,10 +20,43 @@ Outputs:
 
 - `msi.additionalLightArgs: ["-sval"]` skips WiX ICE validation, which cannot
   run under restricted system policy on this machine. The MSI itself is valid.
-- The installer is **unsigned** — no code-signing certificate was provided.
-  Windows may show a SmartScreen warning on first run; choose
-  "More info → Run anyway" if you trust the build. Signing the MSI with an
-  OV/EV Authenticode certificate removes that warning.
+
+### Code signing (required by Microsoft Store policy 10.2.9)
+
+Microsoft Store requires every PE file to be signed with a certificate that
+chains up to a CA in the **Microsoft Trusted Root Program**. A self-signed
+certificate (such as `equyvo-test-signing.pfx`) is **not** accepted, even with
+SHA256.
+
+Two compliant routes:
+
+1. **Microsoft Store via MSIX (recommended, no certificate to buy).** Upload
+   the MSIX to Partner Center; Microsoft re-signs Store packages. Set
+   `identityName`, `publisher` and `publisherDisplayName` in the `appx` section
+   of `package.json` (and the matching `<Identity>` in
+   `msix/Package.appxmanifest`) to the exact values from Partner Center →
+   Product identity.
+2. **Direct MSI download with your own certificate.** Use an OV/EV
+   code-signing certificate or Azure Trusted Signing. electron-builder reads
+   `CSC_LINK` (PFX path or base64) and `CSC_KEY_PASSWORD`; SHA256 is configured
+   in `package.json` and timestamping defaults to DigiCert RFC 3161:
+
+   ```powershell
+   $env:CSC_LINK = "C:\path\to\codesign.pfx"
+   $env:CSC_KEY_PASSWORD = "<password>"
+   npm run build
+   Get-AuthenticodeSignature .\dist\Equyvo-Setup-1.5.6.msi
+   ```
+
+   Alternatively sign the built MSI manually (SHA256 + RFC 3161 timestamp):
+
+   ```powershell
+   signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com `
+     /f codesign.pfx /p <password> .\dist\Equyvo-Setup-1.5.6.msi
+   signtool verify /pa /fd SHA256 /v .\dist\Equyvo-Setup-1.5.6.msi
+   ```
+
+   Windows SmartScreen warnings disappear only with a trusted certificate.
 
 ### Microsoft Store submission (optional appx)
 

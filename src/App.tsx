@@ -485,7 +485,12 @@ const AppContent = () => {
         lastScrollTopRef.current = saved.main;
       }
       window.scrollTo(0, saved.win);
-      setNavHidden(saved.main > 0);
+      // Never restore the "hidden on scroll" state with the scroll offset:
+      // arriving on a cached page used to hide the bottom nav until the user
+      // scrolled again (Discover lost its navbar after a back-navigation).
+      // The nav is always visible on a fresh route and only hides on a real
+      // downward scroll.
+      setNavHidden(false);
     };
     restore();
     const raf = window.requestAnimationFrame(restore);

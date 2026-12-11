@@ -18,6 +18,7 @@ import GroupSettings from './GroupSettings';
 import ReportModal from './ReportModal';
 import { useChatTheme } from '@/contexts/ChatThemeContext';
 import { navigateToProfile } from '@/utils/profile-navigation';
+import { useBackOverlay } from '@/lib/back-navigation';
 import { getStoredUser } from '@/lib/auth';
 import { getFollowers, getFollowing, type SocialProfile } from '@/lib/social';
 import { pickDisplayName, nameFromEmail } from '@/lib/identity';
@@ -403,6 +404,24 @@ const ChatSidebar = ({ isMobile = false }: { isMobile?: boolean }) => {
       setGroups(Array.isArray(res?.data?.groups) ? res.data.groups : []);
     } catch { setGroups([]); }
   };
+
+  // Android back inside an open conversation: close the conversation (and any
+  // chat-level panel) back to the chat list, instead of walking the browser
+  // history away from the page the conversation was opened from.
+  useBackOverlay(!!(activeId || activeGroupId), () => {
+    setChatMenuOpen(false);
+    setContactInfoOpen(false);
+    setGroupSettingsOpen(false);
+    setForwardOpen(false);
+    setAttachMenuOpen(false);
+    setActiveId(null);
+    setActiveGroupId(null);
+    setIsGroupChat(false);
+    setMsgs([]);
+    refreshThreads();
+    void refreshGroups();
+    return true;
+  });
   const openGroupChat = async (id: string) => {
     setActiveGroupId(id);
     setIsGroupChat(true);
