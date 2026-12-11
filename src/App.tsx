@@ -43,6 +43,7 @@ import { useIsMobile } from './hooks/use-mobile';
 import { useIsTablet } from './hooks/use-tablet';
 import { useNavMode } from './hooks/use-nav-mode';
 import { initializeAds } from './lib/admob-service';
+import { requestPushPermission } from './lib/notifications';
 import { useInterstitialAds } from './hooks/use-interstitial-ads';
 import { initBackNavigation, setGoBack, trackNavigation } from './lib/back-navigation';
 
@@ -203,6 +204,22 @@ const AppContent = () => {
 
   // Interstitial ads at natural breaks (Free tier only, never during content).
   useInterstitialAds();
+
+  // Notifications are ON by default. On the native shell, ask for the OS
+  // permission (Android 13+ POST_NOTIFICATIONS) once on the first launch so
+  // Equyvo alerts actually reach the system tray with the default channel.
+  useEffect(() => {
+    const cap = (window as any)?.Capacitor;
+    const isNative = !!(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
+    if (!isNative) return;
+    try {
+      if (localStorage.getItem('equyvo_notif_permission_asked') === '1') return;
+      localStorage.setItem('equyvo_notif_permission_asked', '1');
+    } catch {
+      return;
+    }
+    void requestPushPermission();
+  }, []);
 
   // Set sidebar initial state based on device
   useEffect(() => {

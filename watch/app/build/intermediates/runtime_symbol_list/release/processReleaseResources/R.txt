@@ -1,0 +1,2 @@
+int string app_name 0x7f010000
+int style WatchTheme 0x7f020000

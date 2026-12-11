@@ -268,7 +268,9 @@ const SettingsPage = () => {
   const navigate = useNavigate();
   const [user, setUser] = useState<{ id: string; email?: string } | null>(null);
   const [notifications, setNotifications] = useState(() => {
-    return localStorage.getItem('notifications') === 'true';
+    // ON by default (opt-out) so the OS shows Equyvo alerts with its default
+    // notification channel, sound and importance.
+    return localStorage.getItem('notifications') !== 'false';
   });
   // Appearance is driven by the app-wide theme only. This screen never
   // touches the document class itself, so just opening Settings can never

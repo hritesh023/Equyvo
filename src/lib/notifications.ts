@@ -63,9 +63,12 @@ function shouldFireSystem(kind: NotificationKind): boolean {
   // requests/accepts always fire; other kinds respect the master push toggle.
   try {
     if (kind === 'follow_request' || kind === 'follow_accepted') return true;
-    return localStorage.getItem('notifications') === 'true';
+    // Notifications are ON by default (opt-out): the OS mirrors them with the
+    // system-default channel, sound and importance unless the user turns the
+    // push switch off in Settings.
+    return localStorage.getItem('notifications') !== 'false';
   } catch {
-    return kind === 'follow_request' || kind === 'follow_accepted';
+    return true;
   }
 }
 
@@ -152,9 +155,9 @@ export function clearNotifications(): void {
 
 function pushEnabled(): boolean {
   try {
-    return localStorage.getItem('notifications') === 'true';
+    return localStorage.getItem('notifications') !== 'false';
   } catch {
-    return false;
+    return true;
   }
 }
 

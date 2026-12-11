@@ -45,15 +45,15 @@ Two compliant routes:
    $env:CSC_LINK = "C:\path\to\codesign.pfx"
    $env:CSC_KEY_PASSWORD = "<password>"
    npm run build
-   Get-AuthenticodeSignature .\dist\Equyvo-Setup-1.5.6.msi
+   Get-AuthenticodeSignature .\dist\Equyvo-Setup-1.5.7.msi
    ```
 
    Alternatively sign the built MSI manually (SHA256 + RFC 3161 timestamp):
 
    ```powershell
    signtool sign /fd SHA256 /td SHA256 /tr http://timestamp.digicert.com `
-     /f codesign.pfx /p <password> .\dist\Equyvo-Setup-1.5.6.msi
-   signtool verify /pa /fd SHA256 /v .\dist\Equyvo-Setup-1.5.6.msi
+     /f codesign.pfx /p <password> .\dist\Equyvo-Setup-1.5.7.msi
+   signtool verify /pa /fd SHA256 /v .\dist\Equyvo-Setup-1.5.7.msi
    ```
 
    Windows SmartScreen warnings disappear only with a trusted certificate.

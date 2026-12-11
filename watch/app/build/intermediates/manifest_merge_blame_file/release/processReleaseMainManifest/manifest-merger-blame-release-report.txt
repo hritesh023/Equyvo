@@ -1,0 +1,62 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="equyvo.acronous.com.watch"
+4    android:versionCode="3"
+5    android:versionName="1.5.7" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="28"
+9        android:targetSdkVersion="35" />
+10
+11    <!-- Galaxy Watch / Wear OS interface for Equyvo. -->
+12    <uses-feature
+12-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:5:5-88
+13        android:name="android.hardware.type.watch"
+13-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:5:19-61
+14        android:required="true" />
+14-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:5:62-85
+15
+16    <uses-permission android:name="android.permission.WAKE_LOCK" />
+16-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:6:5-68
+16-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:6:22-65
+17
+18    <application
+18-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:8:5-25:19
+19        android:allowBackup="true"
+19-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:9:9-35
+20        android:extractNativeLibs="false"
+21        android:label="Equyvo"
+21-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:10:9-31
+22        android:supportsRtl="true"
+22-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:11:9-35
+23        android:theme="@style/WatchTheme" >
+23-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:12:9-42
+24        <uses-library
+24-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:14:9-93
+25            android:name="com.google.android.wearable"
+25-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:14:23-65
+26            android:required="false" />
+26-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:14:66-90
+27
+28        <activity
+28-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:16:9-24:20
+29            android:name="com.equyvo.watch.MainActivity"
+29-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:17:13-41
+30            android:exported="true"
+30-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:18:13-36
+31            android:label="Equyvo" >
+31-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:19:13-35
+32            <intent-filter>
+32-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:20:13-23:29
+33                <action android:name="android.intent.action.MAIN" />
+33-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:21:17-69
+33-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:21:25-66
+34
+35                <category android:name="android.intent.category.LAUNCHER" />
+35-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:22:17-77
+35-->C:\Users\Hritesh\Hritesh-apps\Equyvo\watch\app\src\main\AndroidManifest.xml:22:27-74
+36            </intent-filter>
+37        </activity>
+38    </application>
+39
+40</manifest>
