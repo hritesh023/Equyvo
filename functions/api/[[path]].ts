@@ -8080,6 +8080,19 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
         const c = JSON.parse(craw);
         if (action === 'delete') {
           await kv.delete(getKey(contentId));
+          // The item must also leave its per-kind LIST, otherwise admin
+          // listings (which iterate the list and skip missing rows) keep
+          // showing a phantom row until the next orphan sweep.
+          try {
+            const listKey = kind === 'post' ? KEYS.POSTS : kind === 'thought' ? KEYS.THOUGHTS : kind === 'story' ? KEYS.STORIES : kind === 'moment' ? KEYS.MOMENTS : null;
+            if (listKey) {
+              const raw = await kv.get(listKey);
+              const ids = raw ? JSON.parse(raw) : [];
+              if (Array.isArray(ids)) {
+                await kv.put(listKey, JSON.stringify(ids.filter((x) => x !== contentId)));
+              }
+            }
+          } catch { /* list cleanup is best-effort */ }
           try {
             const idxJson = await kv.get(KEYS.CONTENT_INDEX);
             if (idxJson) {
@@ -8087,6 +8100,14 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
               await kv.put(KEYS.CONTENT_INDEX, JSON.stringify(idx.filter((x) => x && x.id !== contentId)));
             }
           } catch { /* index best-effort */ }
+          // Purge the stored media too (R2 + Cloudinary metadata) so a
+          // "deleted" item cannot be served or re-indexed from its file.
+          try {
+            const publicId = String(c.publicId || '');
+            const r2Key = String(c.r2Key || '');
+            if (env.EQUYVO_R2 && r2Key) await env.EQUYVO_R2.delete(r2Key);
+            if (publicId) await kv.delete(KEYS.MEDIA(publicId));
+          } catch { /* media purge best-effort */ }
           return json({ data: { ok: true, action, kind, contentId }, error: null }, 200, cors);
         }
         if (action === 'quarantine') { c.moderation = { status: 'quarantined', at: now, reason: 'admin' }; c.visibility = 'private'; }
