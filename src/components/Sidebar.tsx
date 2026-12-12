@@ -5,6 +5,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 import { useIsTablet } from "@/hooks/use-tablet";
 import { Button } from "@/components/ui/button";
 import { useI18n } from '@/lib/i18n';
+import { IS_AMAZON_BUILD } from '@/lib/store-channel';
 
 const navItems = [
   { name: 'nav.home', icon: Home, path: '/app/home' },
@@ -15,7 +16,7 @@ const navItems = [
   { name: 'nav.profile', icon: User, path: '/app/profile' },
   { name: 'nav.premium', icon: Crown, path: '/app/pricing' },
   { name: 'nav.settings', icon: Settings, path: '/app/settings' },
-];
+].filter((item) => !IS_AMAZON_BUILD || item.path !== '/app/pricing');
 
 interface SidebarProps {
   isOpen: boolean;

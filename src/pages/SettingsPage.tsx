@@ -27,6 +27,7 @@ import { showSuccess, showError } from '@/utils/toast';
 import { useNavigate } from 'react-router-dom';
 import { useTheme } from '@/components/theme-provider';
 import { requestPushPermission, syncNotificationsFromServer } from '@/lib/notifications';
+import { IS_AMAZON_BUILD } from '@/lib/store-channel';
 import { LANGUAGES, languageLabel } from '@/lib/i18n/languages';
 import { useI18n } from '@/lib/i18n';
 import { useDisplay, FONT_MIN, FONT_MAX, ZOOM_MIN, ZOOM_MAX } from '@/lib/display';
@@ -746,9 +747,11 @@ const SettingsPage = () => {
                 Premium and Creator plans remove all sponsored cards.
               </p>
             </div>
-            <Button variant="outline" size="sm" onClick={handleSeePlans}>
-              See plans
-            </Button>
+            {!IS_AMAZON_BUILD && (
+              <Button variant="outline" size="sm" onClick={handleSeePlans}>
+                See plans
+              </Button>
+            )}
           </div>
         </CardContent>
       </Card>

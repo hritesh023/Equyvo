@@ -14,6 +14,7 @@ import { showSuccess, showError } from '@/utils/toast';
 import { compressImage } from '@/lib/utils';
 import AvatarCropper from '@/components/AvatarCropper';
 import api from '@/lib/api';
+import { IS_AMAZON_BUILD } from '@/lib/store-channel';
 
 async function uploadFile(file: File, folder: string) {
   const uploadFile = file.type.startsWith('image/') ? await compressImage(file) : file;
@@ -308,13 +309,15 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
                     Buy Premium to get 2 more name changes. You can still update your photo, username and bio for free.
                   </p>
                   <div className="flex gap-2 mt-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => { onClose(); navigate('/pricing'); }}
-                    >
-                      Buy Premium
-                    </Button>
+                    {!IS_AMAZON_BUILD && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => { onClose(); navigate('/pricing'); }}
+                      >
+                        Buy Premium
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       size="sm"

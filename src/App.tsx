@@ -46,6 +46,8 @@ import { initializeAds } from './lib/admob-service';
 import { requestPushPermission } from './lib/notifications';
 import { useInterstitialAds } from './hooks/use-interstitial-ads';
 import { initBackNavigation, setGoBack, trackNavigation } from './lib/back-navigation';
+import { IS_AMAZON_BUILD } from './lib/store-channel';
+import StoreNoticePage from './pages/StoreNoticePage';
 
 function extractTokenFromUrl(): string | null {
   const params = new URLSearchParams(window.location.search);
@@ -95,10 +97,13 @@ const ROUTES: RouteObject[] = [
   { path: '/posts/:postId', element: <SharedPostRedirect /> },
   { path: '/profile/:userId', element: <ProfilePage /> },
   { path: '/profile/@:username', element: <ProfilePage /> },
-  { path: '/pricing', element: <PricingPage /> },
-  { path: '/features', element: <SubscriptionFeaturesPage /> },
-  { path: '/app/features', element: <SubscriptionFeaturesPage /> },
-  { path: '/app/pricing', element: <PricingPage /> },
+  // Amazon Appstore builds must not sell digital content or link to an
+  // external payment method without Amazon IAP, so the purchase pages are
+  // replaced by a neutral notice there. Every other build keeps them.
+  { path: '/pricing', element: IS_AMAZON_BUILD ? <StoreNoticePage /> : <PricingPage /> },
+  { path: '/features', element: IS_AMAZON_BUILD ? <StoreNoticePage /> : <SubscriptionFeaturesPage /> },
+  { path: '/app/features', element: IS_AMAZON_BUILD ? <StoreNoticePage /> : <SubscriptionFeaturesPage /> },
+  { path: '/app/pricing', element: IS_AMAZON_BUILD ? <StoreNoticePage /> : <PricingPage /> },
   { path: '/settings', element: <SettingsPage /> },
   { path: '/search', element: <SearchPage /> },
   { path: '*', element: <NotFound /> },

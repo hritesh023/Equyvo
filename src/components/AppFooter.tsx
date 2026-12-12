@@ -1,5 +1,6 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
+import { IS_AMAZON_BUILD } from '@/lib/store-channel';
 import AppLogo from './AppLogo';
 
 /**
@@ -37,7 +38,8 @@ const AppFooter: React.FC = () => {
     {
       title: 'Account',
       links: [
-        { label: 'Pricing', to: '/app/pricing' },
+        // Amazon builds may not point users at the purchase pages.
+        ...(IS_AMAZON_BUILD ? [] : [{ label: 'Pricing', to: '/app/pricing' }]),
         { label: 'Settings', to: '/app/settings' },
       ],
     },
