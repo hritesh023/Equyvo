@@ -158,7 +158,9 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
     // gets the Premium upsell instead of a silent round-trip. Avatar uploads
     // are always allowed — only a changed Name consumes quota.
     if (nameBlocked) {
-      showError('You have used all your profile name changes. Buy Premium to get 2 more.');
+      showError(IS_AMAZON_BUILD
+        ? 'You have used all your profile name changes.'
+        : 'You have used all your profile name changes. Buy Premium to get 2 more.');
       return;
     }
     // Creator Pro verified name: the server enforces the monthly lock +
@@ -306,7 +308,9 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
                   <p className="text-xs font-semibold">No name changes left ({quota.used}/{quota.quota} used)</p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    Buy Premium to get 2 more name changes. You can still update your photo, username and bio for free.
+                    {IS_AMAZON_BUILD
+                      ? 'You can still update your photo, username and bio for free.'
+                      : 'Buy Premium to get 2 more name changes. You can still update your photo, username and bio for free.'}
                   </p>
                   <div className="flex gap-2 mt-2">
                     {!IS_AMAZON_BUILD && (

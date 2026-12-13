@@ -43,6 +43,7 @@ import LiveChatOverlay from '@/components/LiveChatOverlay';
 import LiveChatPanel from '@/components/LiveChatPanel';
 import { inferMimeType, isImageFile, isVideoFile, isAudioFile, isMediaFile } from '@/lib/mime';
 import { setAppBusy, useBackOverlay } from '@/lib/back-navigation';
+import { IS_AMAZON_BUILD } from '@/lib/store-channel';
 import { setUploadState, getUploadState, subscribeUpload } from '@/lib/upload-store';import api, { type UploadProgress, type UploadResult } from '@/lib/api';
 import { checkAuthStatus } from '@/lib/auth';
 import { loadScheduled, saveScheduled, loadDrafts, saveDrafts } from '@/lib/scheduled-store';import { currentAuthor, pickDisplayName } from '@/lib/identity';
@@ -675,7 +676,9 @@ const CreatePage = () => {
   const [livePortrait, setLivePortrait] = useState(false);
   const openScheduleModal = () => {
     if (!planEntitlements?.scheduling) {
-      showError('Content scheduling requires a Creator plan or higher. Upgrade to unlock.');
+      showError(IS_AMAZON_BUILD
+        ? 'Content scheduling requires a Creator plan.'
+        : 'Content scheduling requires a Creator plan or higher. Upgrade to unlock.');
       return;
     }
     setShowScheduleModal(true);
@@ -1788,7 +1791,7 @@ const CreatePage = () => {
     const effectiveMax = Math.max(caps?.maxUploadMB || 0, uploadBoostMB || 0);
     if (effectiveMax && file.size > CAP_MB(effectiveMax)) {
       const label = uploadBoostMB > (caps?.maxUploadMB || 0) ? 'rewarded boost' : (caps?.planLabel || 'your plan');
-      return `${kindLabel} is ${Math.round(file.size / (1024 * 1024))}MB - ${label} allows up to ${effectiveMax}MB per file. Upgrade for higher limits.`;
+      return `${kindLabel} is ${Math.round(file.size / (1024 * 1024))}MB - ${label} allows up to ${effectiveMax}MB per file.${IS_AMAZON_BUILD ? '' : ' Upgrade for higher limits.'}`;
     }
     return '';
   };
@@ -2923,7 +2926,7 @@ const CreatePage = () => {
             const maxSec = planCaps?.maxVideoSec || 0;
             if (durationSec && maxSec && durationSec > maxSec) {
               setUploadProgress(null);
-              showError(`Video is ${Math.floor(durationSec / 60)}m ${durationSec % 60}s — the ${planCaps!.planLabel} plan allows up to ${Math.floor(maxSec / 60)} minutes of video. Upgrade for longer uploads.`);
+              showError(`Video is ${Math.floor(durationSec / 60)}m ${durationSec % 60}s — the ${planCaps!.planLabel} plan allows up to ${Math.floor(maxSec / 60)} minutes of video.${IS_AMAZON_BUILD ? '' : ' Upgrade for longer uploads.'}`);
               continue;
             }
             const result = await runUpload(file, 'equyvo/videos', { index: i, count: videoFiles.length });
@@ -3162,7 +3165,7 @@ const CreatePage = () => {
             const maxSec = planCaps?.maxVideoSec || 0;
             if (durationSec && maxSec && durationSec > maxSec) {
               setUploadProgress(null);
-              showError(`Moment video is ${Math.floor(durationSec / 60)} minutes long — the ${planCaps!.planLabel} plan allows up to ${Math.floor(maxSec / 60)} minutes. Upgrade for longer uploads.`);
+              showError(`Moment video is ${Math.floor(durationSec / 60)} minutes long — the ${planCaps!.planLabel} plan allows up to ${Math.floor(maxSec / 60)} minutes.${IS_AMAZON_BUILD ? '' : ' Upgrade for longer uploads.'}`);
               continue;
             }
             const up = isImageFile(file) ? await compressImage(file) : file;

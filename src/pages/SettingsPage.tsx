@@ -744,7 +744,9 @@ const SettingsPage = () => {
             <div>
               <Label>Go ad-free</Label>
               <p className="text-sm text-muted-foreground">
-                Premium and Creator plans remove all sponsored cards.
+                {IS_AMAZON_BUILD
+                  ? 'Sponsored cards may appear in the free experience.'
+                  : 'Premium and Creator plans remove all sponsored cards.'}
               </p>
             </div>
             {!IS_AMAZON_BUILD && (

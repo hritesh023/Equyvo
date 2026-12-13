@@ -378,6 +378,12 @@ const AuthPage = ({ onAuthSuccess }: AuthPageProps) => {
           </TabsContent>
         </Tabs>
         )}
+        <p className="mt-4 text-center text-xs text-muted-foreground">
+          By continuing you agree to our{' '}
+          <a href="https://acronous.com/terms" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Terms of Service</a>{' '}
+          and{' '}
+          <a href="https://acronous.com/privacy" target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">Privacy Policy</a>.
+        </p>
       </CardContent>
     </Card>
   );

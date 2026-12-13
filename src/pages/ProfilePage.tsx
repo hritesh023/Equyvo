@@ -57,6 +57,7 @@ import api from '@/lib/api';
 import { isVideoItem, hideFromMyView } from '@/lib/feed-store';
 import { normalizeContentList, normalizeContentItem, resolveMediaFields } from '@/lib/media';
 import { canReactTo, isReactedCopy, persistReaction, removeReaction } from '@/lib/reactions';
+import { IS_AMAZON_BUILD } from '@/lib/store-channel';
 
 const ownerIdOf = (post: unknown): string => {
   const p = (post || {}) as Record<string, unknown>;
@@ -1141,7 +1142,9 @@ const ProfilePage = () => {
           }
         } catch { /* storage is best-effort */ }
         showError(
-          `You have used all ${res.quota || 2} profile name changes. Buy Premium to get 2 more — your photo can still be updated for free.`,
+          IS_AMAZON_BUILD
+            ? `You have used all ${res.quota || 2} profile name changes. Your photo can still be updated for free.`
+            : `You have used all ${res.quota || 2} profile name changes. Buy Premium to get 2 more — your photo can still be updated for free.`,
         );
         return;
       }
