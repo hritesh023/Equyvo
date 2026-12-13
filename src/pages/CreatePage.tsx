@@ -677,7 +677,7 @@ const CreatePage = () => {
   const openScheduleModal = () => {
     if (!planEntitlements?.scheduling) {
       showError(IS_AMAZON_BUILD
-        ? 'Content scheduling requires a Creator plan.'
+        ? 'Content scheduling is not available.'
         : 'Content scheduling requires a Creator plan or higher. Upgrade to unlock.');
       return;
     }
@@ -1791,7 +1791,9 @@ const CreatePage = () => {
     const effectiveMax = Math.max(caps?.maxUploadMB || 0, uploadBoostMB || 0);
     if (effectiveMax && file.size > CAP_MB(effectiveMax)) {
       const label = uploadBoostMB > (caps?.maxUploadMB || 0) ? 'rewarded boost' : (caps?.planLabel || 'your plan');
-      return `${kindLabel} is ${Math.round(file.size / (1024 * 1024))}MB - ${label} allows up to ${effectiveMax}MB per file.${IS_AMAZON_BUILD ? '' : ' Upgrade for higher limits.'}`;
+      return IS_AMAZON_BUILD
+        ? `${kindLabel} is ${Math.round(file.size / (1024 * 1024))}MB - the maximum is ${effectiveMax}MB per file.`
+        : `${kindLabel} is ${Math.round(file.size / (1024 * 1024))}MB - ${label} allows up to ${effectiveMax}MB per file. Upgrade for higher limits.`;
     }
     return '';
   };
@@ -2926,7 +2928,9 @@ const CreatePage = () => {
             const maxSec = planCaps?.maxVideoSec || 0;
             if (durationSec && maxSec && durationSec > maxSec) {
               setUploadProgress(null);
-              showError(`Video is ${Math.floor(durationSec / 60)}m ${durationSec % 60}s — the ${planCaps!.planLabel} plan allows up to ${Math.floor(maxSec / 60)} minutes of video.${IS_AMAZON_BUILD ? '' : ' Upgrade for longer uploads.'}`);
+              showError(IS_AMAZON_BUILD
+                ? `Video is ${Math.floor(durationSec / 60)}m ${durationSec % 60}s — the maximum is ${Math.floor(maxSec / 60)} minutes.`
+                : `Video is ${Math.floor(durationSec / 60)}m ${durationSec % 60}s — the ${planCaps!.planLabel} plan allows up to ${Math.floor(maxSec / 60)} minutes of video. Upgrade for longer uploads.`);
               continue;
             }
             const result = await runUpload(file, 'equyvo/videos', { index: i, count: videoFiles.length });
@@ -3165,7 +3169,9 @@ const CreatePage = () => {
             const maxSec = planCaps?.maxVideoSec || 0;
             if (durationSec && maxSec && durationSec > maxSec) {
               setUploadProgress(null);
-              showError(`Moment video is ${Math.floor(durationSec / 60)} minutes long — the ${planCaps!.planLabel} plan allows up to ${Math.floor(maxSec / 60)} minutes.${IS_AMAZON_BUILD ? '' : ' Upgrade for longer uploads.'}`);
+              showError(IS_AMAZON_BUILD
+                ? `Moment video is ${Math.floor(durationSec / 60)} minutes long — the maximum is ${Math.floor(maxSec / 60)} minutes.`
+                : `Moment video is ${Math.floor(durationSec / 60)} minutes long — the ${planCaps!.planLabel} plan allows up to ${Math.floor(maxSec / 60)} minutes. Upgrade for longer uploads.`);
               continue;
             }
             const up = isImageFile(file) ? await compressImage(file) : file;

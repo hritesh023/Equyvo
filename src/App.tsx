@@ -47,7 +47,6 @@ import { requestPushPermission } from './lib/notifications';
 import { useInterstitialAds } from './hooks/use-interstitial-ads';
 import { initBackNavigation, setGoBack, trackNavigation } from './lib/back-navigation';
 import { IS_AMAZON_BUILD } from './lib/store-channel';
-import StoreNoticePage from './pages/StoreNoticePage';
 
 function extractTokenFromUrl(): string | null {
   const params = new URLSearchParams(window.location.search);
@@ -97,13 +96,13 @@ const ROUTES: RouteObject[] = [
   { path: '/posts/:postId', element: <SharedPostRedirect /> },
   { path: '/profile/:userId', element: <ProfilePage /> },
   { path: '/profile/@:username', element: <ProfilePage /> },
-  // Amazon Appstore builds must not sell digital content or link to an
-  // external payment method without Amazon IAP, so the purchase pages are
-  // replaced by a neutral notice there. Every other build keeps them.
-  { path: '/pricing', element: IS_AMAZON_BUILD ? <StoreNoticePage /> : <PricingPage /> },
-  { path: '/features', element: IS_AMAZON_BUILD ? <StoreNoticePage /> : <SubscriptionFeaturesPage /> },
-  { path: '/app/features', element: IS_AMAZON_BUILD ? <StoreNoticePage /> : <SubscriptionFeaturesPage /> },
-  { path: '/app/pricing', element: IS_AMAZON_BUILD ? <StoreNoticePage /> : <PricingPage /> },
+  // Amazon Appstore builds are completely free: there is no purchase page,
+  // no plans and no external payment link. The old pricing URLs simply land
+  // back on the home feed. Every other build keeps the pages.
+  { path: '/pricing', element: IS_AMAZON_BUILD ? <Navigate to="/app/home" replace /> : <PricingPage /> },
+  { path: '/features', element: IS_AMAZON_BUILD ? <Navigate to="/app/home" replace /> : <SubscriptionFeaturesPage /> },
+  { path: '/app/features', element: IS_AMAZON_BUILD ? <Navigate to="/app/home" replace /> : <SubscriptionFeaturesPage /> },
+  { path: '/app/pricing', element: IS_AMAZON_BUILD ? <Navigate to="/app/home" replace /> : <PricingPage /> },
   { path: '/settings', element: <SettingsPage /> },
   { path: '/search', element: <SearchPage /> },
   { path: '*', element: <NotFound /> },
@@ -589,7 +588,7 @@ const AppContent = () => {
   // Pricing is browsable signed-out: buyers tap a plan and go straight to
   // Razorpay (guest email checkout) — never bounced through the sign-in wall
   // ("tap 1999 → Sign in failed" regression).
-  const isPricingPage = location.pathname === '/pricing' || location.pathname === '/app/pricing';
+  const isPricingPage = !IS_AMAZON_BUILD && (location.pathname === '/pricing' || location.pathname === '/app/pricing');
   const shouldShowNavbar = user && !isAuthPage;
 
   const handleSignOut = async () => {

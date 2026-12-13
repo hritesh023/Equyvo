@@ -738,23 +738,23 @@ const SettingsPage = () => {
             />
           </div>
 
-          <Separator />
+          {!IS_AMAZON_BUILD && (
+            <>
+              <Separator />
 
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <Label>Go ad-free</Label>
-              <p className="text-sm text-muted-foreground">
-                {IS_AMAZON_BUILD
-                  ? 'Sponsored cards may appear in the free experience.'
-                  : 'Premium and Creator plans remove all sponsored cards.'}
-              </p>
-            </div>
-            {!IS_AMAZON_BUILD && (
-              <Button variant="outline" size="sm" onClick={handleSeePlans}>
-                See plans
-              </Button>
-            )}
-          </div>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <Label>Go ad-free</Label>
+                  <p className="text-sm text-muted-foreground">
+                    Premium and Creator plans remove all sponsored cards.
+                  </p>
+                </div>
+                <Button variant="outline" size="sm" onClick={handleSeePlans}>
+                  See plans
+                </Button>
+              </div>
+            </>
+          )}
         </CardContent>
       </Card>
 

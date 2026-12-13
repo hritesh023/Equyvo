@@ -14,6 +14,7 @@ function cleanList<T = any>(items: unknown): T[] {
 }
 
 import { API_BASE } from './api-base';
+import { IS_AMAZON_BUILD } from './store-channel';
 const USER_KEY = 'equyvo_cognito_user';
 const TOKEN_KEY = 'equyvo_cognito_token';
 
@@ -80,7 +81,8 @@ export function handlePaywall(status: number, body: unknown): boolean {
   try {
     const now = Date.now();
     const path = window.location.pathname || '';
-    if (!path.startsWith('/pricing') && !path.startsWith('/app/pricing') && now - lastPaywallRedirect > 3000) {
+    // Amazon builds have no purchase page at all - never funnel there.
+    if (!IS_AMAZON_BUILD && !path.startsWith('/pricing') && !path.startsWith('/app/pricing') && now - lastPaywallRedirect > 3000) {
       lastPaywallRedirect = now;
       // Small delay so the caller can toast the reason first.
       setTimeout(() => {
