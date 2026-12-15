@@ -494,7 +494,7 @@ const SettingsPage = () => {
   };
 
   const handleContactSupport = async () => {
-    const email = 'support@equyvo.app';
+    const email = 'enterprise@acronous.com';
     try {
       await navigator.clipboard.writeText(email);
     } catch { /* clipboard may be unavailable */ }
@@ -709,7 +709,8 @@ const SettingsPage = () => {
       {/* Font size & pinch zoom (display) */}
       <DisplaySettingsCard />
 
-      {/* Ads & Privacy */}
+      {/* Ads & Privacy — not shown in the Amazon build. */}
+      {!IS_AMAZON_BUILD && (
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
@@ -757,6 +758,7 @@ const SettingsPage = () => {
           )}
         </CardContent>
       </Card>
+      )}
 
       {/* Account */}
       <Card>
@@ -804,7 +806,7 @@ const SettingsPage = () => {
           <a href="https://acronous.com/privacy" target="_blank" rel="noopener noreferrer" className="block text-sm text-foreground/85 underline-offset-4 hover:underline">Privacy Policy</a>
           <a href="https://acronous.com/terms" target="_blank" rel="noopener noreferrer" className="block text-sm text-foreground/85 underline-offset-4 hover:underline">Terms of Service</a>
           <a href="https://acronous.com/contact" target="_blank" rel="noopener noreferrer" className="block text-sm text-foreground/85 underline-offset-4 hover:underline">Contact &amp; Support</a>
-          <a href="mailto:support@equyvo.app" className="block text-sm text-foreground/85 underline-offset-4 hover:underline">support@equyvo.app</a>
+          <a href="mailto:enterprise@acronous.com" className="block text-sm text-foreground/85 underline-offset-4 hover:underline">enterprise@acronous.com</a>
         </CardContent>
       </Card>
 

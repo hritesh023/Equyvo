@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getBillingStatus } from '@/lib/billing';
+import { IS_AMAZON_BUILD } from '@/lib/store-channel';
+import { activeAmazonPlan } from '@/lib/amazon-iap';
 
 const PLAN_KEY = 'equyvo_active_plan';
 
@@ -59,6 +61,19 @@ export function useEntitlements(): { entitlements: Entitlements; usage: UsageInf
   const [usage, setUsage] = useState<UsageInfo | null>(null);
   const [loading, setLoading] = useState(true);
 
+  /** Server plan wins, except in the Amazon build: an Amazon IAP plan bought
+   *  on this device must survive until the server-side grant is recorded. */
+  const applyServerPlan = (data: { entitlements?: Entitlements; planId?: string } | null | undefined) => {
+    const serverPlan = data?.entitlements?.planId || data?.planId;
+    const localAmazon = IS_AMAZON_BUILD ? activeAmazonPlan() : null;
+    if (localAmazon && (!serverPlan || serverPlan === 'eq_free')) {
+      setEntitlements((prev) => ({ ...prev, planId: localAmazon }));
+      return;
+    }
+    if (data?.entitlements) setEntitlements(data.entitlements);
+    else if (data?.planId) setEntitlements({ planId: data.planId });
+  };
+
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -72,8 +87,7 @@ export function useEntitlements(): { entitlements: Entitlements; usage: UsageInf
         if (cancelled) return;
         if (j?.data) {
           setUsage(j.data as UsageInfo);
-          if (j.data.entitlements) setEntitlements(j.data.entitlements as Entitlements);
-          else if (j.data.planId) setEntitlements({ planId: j.data.planId });
+          applyServerPlan(j.data);
         }
       } catch {
         // offline/signed-out: fall back to cached plan
@@ -93,8 +107,7 @@ export function useEntitlements(): { entitlements: Entitlements; usage: UsageInf
         const j = await r.json();
         if (j?.data) {
           setUsage(j.data as UsageInfo);
-          if (j.data.entitlements) setEntitlements(j.data.entitlements as Entitlements);
-          else if (j.data.planId) setEntitlements({ planId: j.data.planId });
+          applyServerPlan(j.data);
         }
       } catch { /* ignore */ }
     };

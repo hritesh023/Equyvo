@@ -110,6 +110,9 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    // Amazon Appstore SDK: In-App Purchasing for the Amazon build. The JS
+    // bridge is only used when the app is built with VITE_STORE_CHANNEL=amazon.
+    implementation 'com.amazon.device:amazon-appstore-sdk:3.0.9'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"

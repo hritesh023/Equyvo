@@ -30,6 +30,7 @@ const MomentsPage = lazy(() => import('./pages/MomentsPage'));
 const UseAudioPage = lazy(() => import('./pages/UseAudioPage'));
 const ThoughtsPage = lazy(() => import('./pages/ThoughtsPage'));
 const PricingPage = lazy(() => import('./pages/PricingPage'));
+const AmazonPricingPage = lazy(() => import('./pages/AmazonPricingPage'));
 const SubscriptionFeaturesPage = lazy(() => import('./pages/SubscriptionFeaturesPage'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
@@ -96,13 +97,12 @@ const ROUTES: RouteObject[] = [
   { path: '/posts/:postId', element: <SharedPostRedirect /> },
   { path: '/profile/:userId', element: <ProfilePage /> },
   { path: '/profile/@:username', element: <ProfilePage /> },
-  // Amazon Appstore builds are completely free: there is no purchase page,
-  // no plans and no external payment link. The old pricing URLs simply land
-  // back on the home feed. Every other build keeps the pages.
-  { path: '/pricing', element: IS_AMAZON_BUILD ? <Navigate to="/app/home" replace /> : <PricingPage /> },
+  // Amazon builds sell through Amazon IAP only (never Razorpay), so they
+  // get their own checkout page. The feature browser stays hidden there.
+  { path: '/pricing', element: IS_AMAZON_BUILD ? <AmazonPricingPage /> : <PricingPage /> },
   { path: '/features', element: IS_AMAZON_BUILD ? <Navigate to="/app/home" replace /> : <SubscriptionFeaturesPage /> },
   { path: '/app/features', element: IS_AMAZON_BUILD ? <Navigate to="/app/home" replace /> : <SubscriptionFeaturesPage /> },
-  { path: '/app/pricing', element: IS_AMAZON_BUILD ? <Navigate to="/app/home" replace /> : <PricingPage /> },
+  { path: '/app/pricing', element: IS_AMAZON_BUILD ? <AmazonPricingPage /> : <PricingPage /> },
   { path: '/settings', element: <SettingsPage /> },
   { path: '/search', element: <SearchPage /> },
   { path: '*', element: <NotFound /> },

@@ -4478,6 +4478,50 @@ export const onRequest = async (context) => {
         aiCredits: { used: ai.used, quota: ai.quota, remaining: Math.max(0, ai.quota - ai.used), month: ai.month },
       }, error: null }, 200, cors);
 
+    // AMAZON IAP: verify an Amazon Appstore receipt with RVS, then record the
+    // granted plan locally (same KV grant resolvePlan reads). The client never
+    // decides its own plan - the SKU is mapped server-side and the receipt is
+    // checked with Amazon using the developer shared secret.
+    if (path === '/api/amazon/verify' && method === 'POST') {
+      const actor = await getActor(request, env);
+      const denied = actorResponse(actor, env, cors);
+      if (denied) return denied;
+      const body = await readJson(request);
+      const receiptId = String(body.receiptId || '').slice(0, 200);
+      const sku = String(body.sku || '').slice(0, 150);
+      const termSku = String(body.termSku || '').slice(0, 150);
+      const amazonUserId = String(body.userId || '').slice(0, 200);
+      if (!receiptId || !amazonUserId) return json({ error: 'Missing Amazon receipt data.' }, 400, cors);
+      const rvsSecret = env.AMAZON_RVS_SECRET;
+      if (!rvsSecret) return json({ error: 'Amazon purchase verification is not configured yet.' }, 503, cors);
+      const AMAZON_PLAN_BY_SKU = {
+        equyvo_plus: 'eq_plus', equyvo_plus_monthly: 'eq_plus',
+        equyvo_premium: 'eq_premium', equyvo_premium_monthly: 'eq_premium',
+        equyvo_creator: 'eq_creator', equyvo_creator_monthly: 'eq_creator',
+        equyvo_creator_pro: 'eq_creator_pro', equyvo_creator_pro_monthly: 'eq_creator_pro',
+      };
+      const planId = AMAZON_PLAN_BY_SKU[sku] || AMAZON_PLAN_BY_SKU[termSku];
+      if (!planId) return json({ error: 'Unknown Amazon SKU.' }, 400, cors);
+      const rvsBase = env.AMAZON_RVS_SANDBOX === 'true'
+        ? 'https://appstore-sdk.amazon.com/sandbox/version/1.0'
+        : 'https://appstore-sdk.amazon.com/version/1.0';
+      const rvsUrl = `${rvsBase}/verifyReceiptId/developer/${encodeURIComponent(rvsSecret)}/user/${encodeURIComponent(amazonUserId)}/receiptId/${encodeURIComponent(receiptId)}`;
+      try {
+        const rvsRes = await fetch(rvsUrl);
+        const receipt = await rvsRes.json().catch(() => null);
+        if (!rvsRes.ok || !receipt) return json({ error: 'Amazon could not verify this receipt.' }, 400, cors);
+        if (receipt.cancelDate) return json({ error: 'This subscription has been cancelled.' }, 400, cors);
+        const rvsSku = String(receipt.productId || receipt.sku || receipt.termSku || '');
+        const rvsPlan = AMAZON_PLAN_BY_SKU[rvsSku] || (receipt.parentProductId ? AMAZON_PLAN_BY_SKU[String(receipt.parentProductId)] : null);
+        if (rvsPlan && rvsPlan !== planId) return json({ error: 'Receipt does not match this plan.' }, 400, cors);
+        const until = Number(receipt.renewalDate || receipt.endDate || 0) || Date.now() + 31 * 86400 * 1000;
+        await putLocalGrant(env, actor.id, actor.email, planId, until, 'amazon:' + receiptId);
+        return json({ data: { planId, until, source: 'amazon' }, error: null }, 200, cors);
+      } catch {
+        return json({ error: 'Amazon verification failed. Please try again.' }, 502, cors);
+      }
+    }
+
     // REWARDED UPLOAD BOOST: watch one ad -> 500MB upload limit for 24h (free plan).
     if (path === '/api/rewards/upload-boost' && method === 'POST') {
       const actor = await getActor(request, env);
