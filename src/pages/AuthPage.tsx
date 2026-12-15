@@ -9,6 +9,7 @@ import { Label } from '../components/ui/label';
 import { Eye, EyeOff, Globe, Lock } from 'lucide-react';
 import AppLogo from '../components/AppLogo';
 import type { User } from '../lib/auth';
+import { IS_AMAZON_BUILD } from '../lib/store-channel';
 
 interface AuthPageProps {
   onAuthSuccess?: (user: User) => void;
@@ -23,7 +24,9 @@ const AuthPage = ({ onAuthSuccess }: AuthPageProps) => {
     const n = searchParams.get('next');
     return n && n.startsWith('/') && !n.startsWith('//') ? n : '/app/home';
   })();
-  const [activeTab, setActiveTab] = useState('signup');
+  // Amazon Appstore builds must not enable account creation, so they start
+  // (and stay) on Sign In - existing accounts can sign in, nobody can sign up.
+  const [activeTab, setActiveTab] = useState(IS_AMAZON_BUILD ? 'login' : 'signup');
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPassword, setShowLoginPassword] = useState(false);
@@ -177,7 +180,7 @@ const AuthPage = ({ onAuthSuccess }: AuthPageProps) => {
         </div>
         <CardTitle className="text-2xl font-bold">Welcome to Equyvo</CardTitle>
         <CardDescription className="text-muted-foreground">
-          Sign in to your account or create a new one
+          {IS_AMAZON_BUILD ? 'Sign in to your account' : 'Sign in to your account or create a new one'}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -222,7 +225,7 @@ const AuthPage = ({ onAuthSuccess }: AuthPageProps) => {
         ) : (
         <Tabs value={activeTab} onValueChange={handleTabChange} className="w-full">
           <TabsList className="w-full mb-6">
-            <TabsTrigger value="signup" className="flex-1">Sign Up</TabsTrigger>
+            {!IS_AMAZON_BUILD && <TabsTrigger value="signup" className="flex-1">Sign Up</TabsTrigger>}
             <TabsTrigger value="login" className="flex-1">Sign In</TabsTrigger>
           </TabsList>
 
@@ -279,6 +282,7 @@ const AuthPage = ({ onAuthSuccess }: AuthPageProps) => {
             </form>
           </TabsContent>
 
+          {!IS_AMAZON_BUILD && (
           <TabsContent value="signup">
             <form onSubmit={handleSignup} className="space-y-4">
               <div className="space-y-2">
@@ -376,6 +380,7 @@ const AuthPage = ({ onAuthSuccess }: AuthPageProps) => {
               </Button>
             </form>
           </TabsContent>
+          )}
         </Tabs>
         )}
         <p className="mt-4 text-center text-xs text-muted-foreground">
