@@ -19,6 +19,7 @@ import {
   User,
   Mail,
   Megaphone,
+  Crown,
   Type as TypeIcon,
   ZoomIn
 } from 'lucide-react';
@@ -791,6 +792,20 @@ const SettingsPage = () => {
             <Mail className="h-4 w-4 mr-2" />
             {t('settings.contactSupport')}
           </Button>
+
+          {IS_AMAZON_BUILD && (
+            <>
+              <Separator />
+              <Button
+                variant="outline"
+                onClick={handleSeePlans}
+                className="w-full justify-start"
+              >
+                <Crown className="h-4 w-4 mr-2" />
+                See plans
+              </Button>
+            </>
+          )}
 
           <Separator />
         </CardContent>
