@@ -68,6 +68,10 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
     setCropSrc(null);
     setQuota(null);
     setVerified({ verified: false, verifiedName: '', canChangeNameAt: 0 });
+    setNameCheck(null);
+    // Completely-free Amazon build: name, username, bio and photo are all
+    // freely editable - no quota/verified-name checks or upsell surfaces.
+    if (IS_AMAZON_BUILD) return;
     let cancelled = false;
     api.getNameQuota()
       .then(({ data, error }) => {
@@ -90,12 +94,13 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
   const nameChanged =
     name.trim() !== (currentProfile.name || '').trim();
   const nameBlocked =
-    !!nameChanged && !!quota && quota.remaining <= 0;
+    !IS_AMAZON_BUILD && !!nameChanged && !!quota && quota.remaining <= 0;
 
   // Live verified-name availability while typing. Debounced so it stays
   // cheap; the server re-checks authoritatively on save anyway. Declared
   // after nameChanged (it appears in the deps) to avoid a TDZ reference.
   React.useEffect(() => {
+    if (IS_AMAZON_BUILD) return;
     if (!isOpen || !nameChanged || !name.trim()) { setNameCheck(null); return; }
     const t = window.setTimeout(() => {
       api.checkVerifiedName(name.trim())
@@ -157,15 +162,13 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
     // Display-name quota is enforced server-side; check first so the user
     // gets the Premium upsell instead of a silent round-trip. Avatar uploads
     // are always allowed — only a changed Name consumes quota.
-    if (nameBlocked) {
-      showError(IS_AMAZON_BUILD
-        ? 'You have used all your profile name changes.'
-        : 'You have used all your profile name changes. Buy Premium to get 2 more.');
+    if (!IS_AMAZON_BUILD && nameBlocked) {
+      showError('You have used all your profile name changes.');
       return;
     }
     // Creator Pro verified name: the server enforces the monthly lock +
     // global exclusivity; mirror the obvious cases here for instant feedback.
-    if (verified.verified && nameChanged) {
+    if (!IS_AMAZON_BUILD && verified.verified && nameChanged) {
       if (verified.canChangeNameAt > Date.now()) {
         const at = new Date(verified.canChangeNameAt);
         showError(`Your verified name can be changed from ${at.toLocaleDateString()} — verified names can be changed at most once a month.`);
@@ -298,7 +301,11 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 <span><strong>{name.trim()}</strong> is already verified on another account — verified names are unique and can never be reused. Pick your own name.</span>
               </p>
             )}
-            {quota ? (
+            {IS_AMAZON_BUILD ? (
+              <p className="text-xs text-muted-foreground mt-1">
+                You can update your name, username, bio and photo anytime.
+              </p>
+            ) : quota ? (
               quota.remaining > 0 || !nameChanged ? (
                 <p className="text-xs text-muted-foreground mt-1">
                   {quota.remaining} of {quota.quota} name changes remaining
@@ -308,20 +315,16 @@ const EditProfileModal: React.FC<EditProfileModalProps> = ({
                 <div className="mt-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3">
                   <p className="text-xs font-semibold">No name changes left ({quota.used}/{quota.quota} used)</p>
                   <p className="text-xs text-muted-foreground mt-1">
-                    {IS_AMAZON_BUILD
-                      ? 'You can still update your photo, username and bio for free.'
-                      : 'Buy Premium to get 2 more name changes. You can still update your photo, username and bio for free.'}
+                    Buy Premium to get 2 more name changes. You can still update your photo, username and bio for free.
                   </p>
                   <div className="flex gap-2 mt-2">
-                    {!IS_AMAZON_BUILD && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() => { onClose(); navigate('/pricing'); }}
-                      >
-                        Buy Premium
-                      </Button>
-                    )}
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => { onClose(); navigate('/pricing'); }}
+                    >
+                      Buy Premium
+                    </Button>
                     <Button
                       type="button"
                       size="sm"

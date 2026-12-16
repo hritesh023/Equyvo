@@ -19,11 +19,10 @@ import {
   User,
   Mail,
   Megaphone,
-  Crown,
   Type as TypeIcon,
   ZoomIn
 } from 'lucide-react';
-import { getAuthenticatedUser, signOutUser, clearViewerCaches } from '@/lib/auth';
+import { getAuthenticatedUser, signOutUser, clearViewerCaches, getStoredUser } from '@/lib/auth';
 import { showSuccess, showError } from '@/utils/toast';
 import { useNavigate } from 'react-router-dom';
 import { useTheme } from '@/components/theme-provider';
@@ -332,14 +331,42 @@ const SettingsPage = () => {
   }, []);
 
   // Owner-only account-type change. The server enforces visibility for every
-  // request; the local flag is just a cache. Reverts on failure.
+  // request; the local flag is just a cache. In the completely-free Amazon
+  // build there is no login: the toggle works immediately for the local guest
+  // profile and syncs to the server when the silent guest session is ready.
   const handlePrivateProfileChange = async (next: boolean) => {
     const prev = privateProfile;
     setPrivateProfile(next);
     try {
       localStorage.setItem('privateProfile', String(next));
     } catch { /* ignore */ }
-    const me = user;
+    const me = user || getStoredUser();
+    if (IS_AMAZON_BUILD) {
+      try {
+        const raw = localStorage.getItem('userProfile');
+        if (raw) {
+          const cached = JSON.parse(raw);
+          cached.isPrivate = next;
+          cached.accountType = next ? 'private' : 'public';
+          localStorage.setItem('userProfile', JSON.stringify(cached));
+        }
+      } catch { /* ignore */ }
+      if (me?.id) {
+        try {
+          await api.updateProfile({
+            id: me.id,
+            isPrivate: next,
+            accountType: next ? 'private' : 'public',
+          });
+        } catch { /* local setting still applies */ }
+      }
+      showSuccess(next ? 'Your account is now private. Only approved followers see your posts.' : 'Your account is now public. Everyone can see your posts.');
+      try {
+        window.dispatchEvent(new CustomEvent('profileUpdated', { detail: { isPrivate: next, accountType: next ? 'private' : 'public' } }));
+        window.dispatchEvent(new CustomEvent('feedRefresh'));
+      } catch { /* ignore */ }
+      return;
+    }
     if (!me?.id) {
       showError('Please sign in to change your account type.');
       setPrivateProfile(prev);
@@ -793,20 +820,6 @@ const SettingsPage = () => {
             {t('settings.contactSupport')}
           </Button>
 
-          {IS_AMAZON_BUILD && (
-            <>
-              <Separator />
-              <Button
-                variant="outline"
-                onClick={handleSeePlans}
-                className="w-full justify-start"
-              >
-                <Crown className="h-4 w-4 mr-2" />
-                See plans
-              </Button>
-            </>
-          )}
-
           <Separator />
         </CardContent>
       </Card>
@@ -825,32 +838,37 @@ const SettingsPage = () => {
         </CardContent>
       </Card>
 
-      {/* Sign Out */}
-      <Card>
-        <CardContent className="pt-6">
-          <Button 
-            variant="outline" 
-            onClick={handleSignOut}
-            className="w-full justify-start"
-          >
-            <LogOut className="h-4 w-4 mr-2" />
-            {t('action.signOut')}
-          </Button>
-        </CardContent>
-      </Card>
+      {/* Sign Out / Delete Account: never shown in the completely-free Amazon
+          build (there is no login/sign-up account there). */}
+      {!IS_AMAZON_BUILD && (
+        <>
+          <Card>
+            <CardContent className="pt-6">
+              <Button 
+                variant="outline" 
+                onClick={handleSignOut}
+                className="w-full justify-start"
+              >
+                <LogOut className="h-4 w-4 mr-2" />
+                {t('action.signOut')}
+              </Button>
+            </CardContent>
+          </Card>
 
-      <Card>
-        <CardContent className="pt-6">
-          <Button 
-            variant="destructive" 
-            onClick={handleDeleteAccount}
-            className="w-full justify-start"
-          >
-            <Trash2 className="h-4 w-4 mr-2" />
-            Delete Account
-          </Button>
-        </CardContent>
-      </Card>
+          <Card>
+            <CardContent className="pt-6">
+              <Button 
+                variant="destructive" 
+                onClick={handleDeleteAccount}
+                className="w-full justify-start"
+              >
+                <Trash2 className="h-4 w-4 mr-2" />
+                Delete Account
+              </Button>
+            </CardContent>
+          </Card>
+        </>
+      )}
 
     </div>
   );

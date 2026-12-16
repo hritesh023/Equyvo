@@ -15,6 +15,7 @@ import { NetworkProvider } from './contexts/NetworkContext';
 import { AudioProvider } from './contexts/AudioContext';
 import { checkAuthStatus, signOutUser, getStoredUser, clearStoredUser, clearToken, setToken, User } from './lib/auth';
 import { claimBilling } from './lib/billing';
+import { clearAmazonGuestToken, ensureAmazonGuestSession, getOrCreateAmazonLocalUser } from './lib/amazon-guest';
 import HomePage from './pages/HomePage';
 // Route-level code splitting: only the landing page ships in the entry
 // bundle. Heavy pages (create/compose, feeds, chat-heavy profile, pricing)
@@ -30,7 +31,6 @@ const MomentsPage = lazy(() => import('./pages/MomentsPage'));
 const UseAudioPage = lazy(() => import('./pages/UseAudioPage'));
 const ThoughtsPage = lazy(() => import('./pages/ThoughtsPage'));
 const PricingPage = lazy(() => import('./pages/PricingPage'));
-const AmazonPricingPage = lazy(() => import('./pages/AmazonPricingPage'));
 const SubscriptionFeaturesPage = lazy(() => import('./pages/SubscriptionFeaturesPage'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
@@ -97,12 +97,14 @@ const ROUTES: RouteObject[] = [
   { path: '/posts/:postId', element: <SharedPostRedirect /> },
   { path: '/profile/:userId', element: <ProfilePage /> },
   { path: '/profile/@:username', element: <ProfilePage /> },
-  // Amazon builds sell through Amazon IAP only (never Razorpay), so they
-  // get their own checkout page. The feature browser stays hidden there.
-  { path: '/pricing', element: IS_AMAZON_BUILD ? <AmazonPricingPage /> : <PricingPage /> },
+  // Amazon Appstore builds are completely free: there is NO pricing/plans
+  // page, no external payment link and no login/sign-up page. All purchase and
+  // auth URLs simply land back on the home feed. Every other build keeps them.
+  { path: '/pricing', element: IS_AMAZON_BUILD ? <Navigate to="/app/home" replace /> : <PricingPage /> },
   { path: '/features', element: IS_AMAZON_BUILD ? <Navigate to="/app/home" replace /> : <SubscriptionFeaturesPage /> },
   { path: '/app/features', element: IS_AMAZON_BUILD ? <Navigate to="/app/home" replace /> : <SubscriptionFeaturesPage /> },
-  { path: '/app/pricing', element: IS_AMAZON_BUILD ? <AmazonPricingPage /> : <PricingPage /> },
+  { path: '/app/pricing', element: IS_AMAZON_BUILD ? <Navigate to="/app/home" replace /> : <PricingPage /> },
+  { path: '/auth', element: <Navigate to="/app/home" replace /> },
   { path: '/settings', element: <SettingsPage /> },
   { path: '/search', element: <SearchPage /> },
   { path: '*', element: <NotFound /> },
@@ -179,8 +181,12 @@ const CachedPageRoutes: React.FC<{
 };
 
 const AppContent = () => {
-  const [user, setUser] = useState<AppUser | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  // Amazon build: open directly into the app with a local guest profile - no
+  // login/sign-up page and no server round-trip before showing the interface.
+  const [user, setUser] = useState<AppUser | null>(() => (
+    IS_AMAZON_BUILD ? (getOrCreateAmazonLocalUser() as AppUser) : null
+  ));
+  const [isLoading, setIsLoading] = useState(!IS_AMAZON_BUILD);
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [chatOpen, setChatOpen] = useState(false);
   const location = useLocation();
@@ -552,6 +558,27 @@ const AppContent = () => {
   }, [location.pathname, hasViewTransitions]);
 
   useEffect(() => {
+    if (IS_AMAZON_BUILD) {
+      // Completely-free Amazon build: no auth pages. Provision the silent
+      // credential-less guest session (if not already ready) so profile edits
+      // and the public/private toggle still persist normally.
+      let active = true;
+      const sync = () => {
+        if (!active) return;
+        setUser(getOrCreateAmazonLocalUser() as AppUser);
+      };
+      sync();
+      void ensureAmazonGuestSession().then(() => sync());
+      const onExpired = () => {
+        clearAmazonGuestToken();
+        void ensureAmazonGuestSession(true).then(() => sync());
+      };
+      window.addEventListener('equyvo:session-expired', onExpired);
+      return () => {
+        active = false;
+        window.removeEventListener('equyvo:session-expired', onExpired);
+      };
+    }
     const initAuth = async () => {
       try {
         extractTokenFromUrl();
@@ -584,14 +611,15 @@ const AppContent = () => {
     setIsSidebarOpen(!isSidebarOpen);
   };
 
-  const isAuthPage = location.pathname === '/auth';
+  const isAuthPage = !IS_AMAZON_BUILD && location.pathname === '/auth';
   // Pricing is browsable signed-out: buyers tap a plan and go straight to
   // Razorpay (guest email checkout) — never bounced through the sign-in wall
   // ("tap 1999 → Sign in failed" regression).
   const isPricingPage = !IS_AMAZON_BUILD && (location.pathname === '/pricing' || location.pathname === '/app/pricing');
-  const shouldShowNavbar = user && !isAuthPage;
+  const shouldShowNavbar = !!user && !isAuthPage;
 
   const handleSignOut = async () => {
+    if (IS_AMAZON_BUILD) return; // no accounts / no auth pages in Amazon build
     try {
       const result = await signOutUser();
       if (result.success) {
@@ -611,6 +639,7 @@ const AppContent = () => {
   };
 
   useEffect(() => {
+    if (IS_AMAZON_BUILD) return;
     if (!isLoading && !user && !isAuthPage && !isPricingPage) {
       // Preserve the deep link (shared post, profile, search) across sign-in.
       const next = location.pathname + location.search;
@@ -623,6 +652,7 @@ const AppContent = () => {
   // send the user back through auth, returning to where they were.
   const sessionExpiryHandled = useRef(0);
   useEffect(() => {
+    if (IS_AMAZON_BUILD) return; // guest session is re-provisioned silently above
     const onSessionExpired = () => {
       const now = Date.now();
       if (now - sessionExpiryHandled.current < 5000) return;
@@ -735,10 +765,20 @@ const App = () => {
   }, []);
   const [showApp, setShowApp] = useState(false);
   React.useEffect(() => {
-    const timer = setTimeout(() => {
-      setShowApp(true);
-    }, 1500);
-    return () => clearTimeout(timer);
+    let cancelled = false;
+    const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+    (async () => {
+      const started = Date.now();
+      // Amazon build: provision the silent guest session during the splash so
+      // the app opens straight into the interface (no login/sign-up screen).
+      if (IS_AMAZON_BUILD) {
+        await Promise.race([ensureAmazonGuestSession(), wait(1200)]);
+      }
+      const elapsed = Date.now() - started;
+      if (elapsed < 1500) await wait(1500 - elapsed);
+      if (!cancelled) setShowApp(true);
+    })();
+    return () => { cancelled = true; };
   }, []);
   // Initialize Mobile Ads SDK once (no-op on web; real fill on native shell).
   React.useEffect(() => {

@@ -17,6 +17,28 @@ export default defineConfig(({ mode }) => ({
     },
   },
   plugins: [
+    {
+      // Amazon Appstore build is COMPLETELY FREE: replace any auth/pricing/
+      // subscription/billing modules with neutral stubs so no login/sign-up,
+      // Razorpay, checkout or purchase UI/code is ever bundled into the APK.
+      name: 'equyvo-amazon-free-stubs',
+      enforce: 'pre',
+      resolveId(source: string) {
+        if (process.env.VITE_STORE_CHANNEL !== 'amazon') return null;
+        const norm = source.replace(/\\/g, '/');
+        if (/(^|\/)(pages\/AuthPage|pages\/PricingPage|pages\/SubscriptionFeaturesPage|lib\/billing)(\.(tsx?|jsx?))?$/.test(norm)) {
+          const file = norm.includes('billing')
+            ? 'billing.ts'
+            : norm.includes('AuthPage')
+              ? 'AuthPage.tsx'
+              : norm.includes('SubscriptionFeaturesPage')
+                ? 'SubscriptionFeaturesPage.tsx'
+                : 'PricingPage.tsx';
+          return path.resolve(__dirname, 'src/amazon-stubs', file);
+        }
+        return null;
+      },
+    },
     react(),
     {
       name: 'performance-monitor',

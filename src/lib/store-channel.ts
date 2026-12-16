@@ -14,6 +14,12 @@
 
 export type StoreChannel = 'direct' | 'amazon';
 
+// The Amazon Appstore build is COMPLETELY FREE: no login/sign-up pages, no
+// purchase surface, no subscriptions/plans, no checkout and no external
+// payment links. Users open the app directly and can edit their profile
+// name/bio and public/private setting. Every other build keeps the normal
+// account and Razorpay checkout flows.
+
 const raw = String((import.meta.env.VITE_STORE_CHANNEL as string | undefined) || 'direct');
 
 export const STORE_CHANNEL: StoreChannel = raw === 'amazon' ? 'amazon' : 'direct';

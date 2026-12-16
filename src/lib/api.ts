@@ -14,6 +14,7 @@ function cleanList<T = any>(items: unknown): T[] {
 }
 
 import { API_BASE } from './api-base';
+import { IS_AMAZON_BUILD } from './store-channel';
 const USER_KEY = 'equyvo_cognito_user';
 const TOKEN_KEY = 'equyvo_cognito_token';
 
@@ -80,7 +81,9 @@ export function handlePaywall(status: number, body: unknown): boolean {
   try {
     const now = Date.now();
     const path = window.location.pathname || '';
-    if (!path.startsWith('/pricing') && !path.startsWith('/app/pricing') && now - lastPaywallRedirect > 3000) {
+    // Amazon Appstore builds are completely free: there is no purchase page
+    // at all, so never funnel there (guidelines: no external payment route).
+    if (!IS_AMAZON_BUILD && !path.startsWith('/pricing') && !path.startsWith('/app/pricing') && now - lastPaywallRedirect > 3000) {
       lastPaywallRedirect = now;
       // Small delay so the caller can toast the reason first.
       setTimeout(() => {
@@ -181,8 +184,13 @@ async function request<T = any>(
         }
         // Quota/paywall responses redirect to /pricing everywhere (throttled).
         handlePaywall(res.status, json);
-        const bodyError =
+        let bodyError =
           typeof json.error === 'string' && json.error ? json.error : null;
+        // Completely-free Amazon build: never surface upgrade/premium/paid
+        // wording from server quota/detail responses to end users.
+        if (IS_AMAZON_BUILD && bodyError && /upgrade|premium|paid|buy|subscribe|pricing/i.test(bodyError)) {
+          bodyError = 'This action is not available right now.';
+        }
         if (!bodyError) warnLocalApiOnce(path, res.status);
         // Preserve machine-readable codes (e.g. DUPLICATE_CONTENT) so callers
         // can explain a rejection instead of showing a generic network error.

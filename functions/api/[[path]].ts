@@ -327,7 +327,7 @@ async function ensureProfile(env, u) {
       id,
       email: String(u?.email || ''),
       name,
-      username: name,
+      username: String(u?.username || name),
       avatar: '',
       bio: '',
       followers: 0,
@@ -2792,7 +2792,7 @@ async function getActor(request, env, body) {
           const u = JSON.parse(raw);
           if (!(await sessionRevoked(env, u))) {
             const who = await canonicalIdentity(env, u.id, u.email);
-            return { id: who.id, email: who.email, username: u.username || u.name || '', verified: true };
+            return { id: who.id, email: who.email, username: u.username || u.name || '', verified: true, isGuest: u.isGuest === true };
           }
           try { await env.EQUYVO_KV.delete('auth:session:' + token); } catch { /* ignore */ }
         }
@@ -4263,6 +4263,49 @@ export const onRequest = async (context) => {
       return json({ success: true, token, user: { id: user.id, email, name, username: name, isPrivate } }, 200, cors);
     }
 
+    // Silent credential-less guest session for the completely-free Amazon
+    // Appstore build. The app opens directly with no sign-in/sign-up screen;
+    // the user never creates an account or provides an email/password.
+    if (path === '/api/auth/guest' && method === 'POST') {
+      const guestIp = request.headers.get('cf-connecting-ip') || 'unknown';
+      if (!(await rateLimit(kv, 'auth_guest_ip', 'ip:' + guestIp, 20)).ok) {
+        return json({ error: 'Too many guest sessions. Please wait a minute and try again.' }, 429, cors);
+      }
+      const id = 'amazon-' + crypto.randomUUID();
+      const guest = {
+        id,
+        email: '',
+        name: 'Equyvo User',
+        username: 'equyvo_user',
+        isPrivate: false,
+        isGuest: true,
+        createdAt: new Date().toISOString(),
+      };
+      await ensureProfile(env, guest);
+      const token = 'guest_' + crypto.randomUUID() + crypto.randomUUID().replace(/-/g, '');
+      await kv.put('auth:session:' + token, JSON.stringify({
+        id,
+        email: '',
+        name: guest.name,
+        username: guest.username,
+        isPrivate: false,
+        isGuest: true,
+      }));
+      return json({
+        success: true,
+        token,
+        user: {
+          id,
+          email: '',
+          name: guest.name,
+          fullName: guest.name,
+          username: guest.username,
+          isPrivate: false,
+          isGuest: true,
+        },
+      }, 200, cors);
+    }
+
     if (path === '/api/auth/login' && method === 'POST') {
       let body = {};
       try { body = (await request.json()) || {}; } catch { return json({ error: 'Invalid JSON body.' }, 400, cors); }
@@ -5256,6 +5299,7 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
       const actor = await getActor(request, env, body);
       const denied = actorResponse(actor, env, cors);
       if (denied) return denied;
+      const guestActor = (actor as any).isGuest === true;
       // The stored profile id is always the authenticated account id. A client
       // may send a legacy duplicate/email id for the same person (allowed,
       // folded onto the canonical row), but never another account's id.
@@ -5378,7 +5422,7 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
         // Not claimable? Fall through: the rename works as an ordinary
         // (quota-gated) name change and the badge stays pending.
       }
-      if (nameChanged && !verifiedPatch) {
+      if (nameChanged && !verifiedPatch && !guestActor) {
         // On-demand grant for a paid plan that never recorded a purchase
         // (legacy purchases predate the grant ledger): +2 once per plan.
         try {

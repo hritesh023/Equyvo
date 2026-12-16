@@ -17,7 +17,6 @@ import androidx.activity.EdgeToEdge;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
-import com.amazon.device.iap.PurchasingService;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 import java.lang.reflect.Method;
@@ -26,9 +25,6 @@ public class MainActivity extends BridgeActivity {
 
     /** Active instance, used by PipLifecycleService when the task is removed. */
     private static MainActivity activeInstance = null;
-
-    /** Amazon In-App Purchasing bridge (Amazon Appstore build only). */
-    private AmazonIapBridge amazonIap = null;
 
     /** Called when the app is swiped away from Recent Apps while PiP is active. */
     public static void onAppTaskRemoved() {
@@ -128,16 +124,6 @@ public class MainActivity extends BridgeActivity {
             }
         } catch (Throwable ignored) {}
 
-        // Amazon In-App Purchasing. Registering on a non-Amazon device is
-        // harmless (the SDK simply has no Appstore to talk to), and every
-        // call is wrapped so the app can never crash because of it.
-        try {
-            amazonIap = new AmazonIapBridge(this);
-            PurchasingService.registerListener(getApplicationContext(), amazonIap);
-        } catch (Throwable ignored) {
-            amazonIap = null;
-        }
-
         // Expose a system-level Picture-in-Picture trigger to the web layer.
         final Handler pipHandler = new Handler(Looper.getMainLooper());
         final Runnable registerPip = new Runnable() {
@@ -148,10 +134,6 @@ public class MainActivity extends BridgeActivity {
                         bridge.getWebView().addJavascriptInterface(new PiPBridge(), "AndroidPiP");
                         bridge.getWebView().addJavascriptInterface(new NavBridge(), "AndroidNav");
                         bridge.getWebView().addJavascriptInterface(new LiveBridge(), "EquyvoLive");
-                        if (amazonIap != null) {
-                            amazonIap.setWebView(bridge.getWebView());
-                            bridge.getWebView().addJavascriptInterface(amazonIap, "AmazonIap");
-                        }
                     } else {
                         pipHandler.postDelayed(this, 200L);
                     }
@@ -218,15 +200,6 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         appResumed = true;
-        // Refresh Amazon purchase state on every foreground so subscriptions
-        // bought/renewed/cancelled elsewhere are reflected in the app.
-        if (amazonIap != null) {
-            try {
-                PurchasingService.getUserData();
-                PurchasingService.getPurchaseUpdates(false);
-            } catch (Throwable ignored) {
-            }
-        }
     }
 
     @Override
