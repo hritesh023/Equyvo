@@ -10,6 +10,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.WebView;
 import android.app.PictureInPictureParams;
 import android.util.Rational;
 import androidx.activity.EdgeToEdge;
@@ -18,6 +19,7 @@ import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.amazon.device.iap.PurchasingService;
 import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.WebViewListener;
 import java.lang.reflect.Method;
 
 public class MainActivity extends BridgeActivity {
@@ -102,6 +104,30 @@ public class MainActivity extends BridgeActivity {
         super.onCreate(savedInstanceState);
         activeInstance = this;
 
+        // Capacitor finishes loading the page asynchronously; re-forward the
+        // measured insets on every page load (reload, WebView restart, deep
+        // link load) so --native-safe-top/bottom can never be lost. Without
+        // this a page loaded after the first insets event kept only the CSS
+        // floors (32px bottom) and 3-button system nav bars (48dp) covered the
+        // app's bottom navigation.
+        try {
+            if (bridge != null) {
+                bridge.addWebViewListener(new WebViewListener() {
+                    @Override
+                    public void onPageLoaded(WebView webView) {
+                        try {
+                            int[] cur = currentInsets();
+                            pendingTop = cur[0];
+                            pendingBottom = cur[1];
+                            lastInsetsPayload = pendingTop + "/" + pendingBottom;
+                            insetHandler.removeCallbacks(forwardInsetsRunnable);
+                            forwardInsetsToWeb();
+                        } catch (Throwable ignored) {}
+                    }
+                });
+            }
+        } catch (Throwable ignored) {}
+
         // Amazon In-App Purchasing. Registering on a non-Amazon device is
         // harmless (the SDK simply has no Appstore to talk to), and every
         // call is wrapped so the app can never crash because of it.
@@ -163,25 +189,13 @@ public class MainActivity extends BridgeActivity {
 
         final View content = findViewById(android.R.id.content);
         ViewCompat.setOnApplyWindowInsetsListener(content, (v, windowInsets) -> {
-            Insets bars = windowInsets.getInsets(
-                    WindowInsetsCompat.Type.systemBars()
-                            | WindowInsetsCompat.Type.displayCutout());
+            int[] measured = computeSystemInsets(windowInsets);
             // WindowInsets are in PHYSICAL pixels; CSS pixels are density-
             // independent (1 CSS px ~= 1 dp). Convert before forwarding so
             // high-density devices don't receive shrunk values. Caps are
             // expressed in CSS pixels to match the web floors.
-            float density = 1f;
-            try {
-                density = getResources().getDisplayMetrics().density;
-                if (density <= 0f) density = 1f;
-            } catch (Throwable ignored) {}
-            int top = Math.min(Math.round(bars.top / density), 96);
-            int navBarRes = 0;
-            try {
-                int resId = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
-                if (resId > 0) navBarRes = Math.round(getResources().getDimensionPixelSize(resId) / density);
-            } catch (Throwable ignored) {}
-            int bottom = Math.min(Math.max(Math.round(bars.bottom / density), navBarRes), 80);
+            int top = measured[0];
+            int bottom = measured[1];
             String payload = top + "/" + bottom;
             if (!payload.equals(lastInsetsPayload)) {
                 lastInsetsPayload = payload;
@@ -224,34 +238,69 @@ public class MainActivity extends BridgeActivity {
         super.onDestroy();
     }
 
-    /** JS bridge exposing the measured bottom nav inset. */
+    /** JS bridge exposing the measured top/bottom insets in CSS pixels. */
     public class NavBridge {
         @android.webkit.JavascriptInterface
         public int getBottomInset() {
             try {
-                View content = findViewById(android.R.id.content);
-                if (content != null) {
-                    WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(content);
-                    if (insets != null) {
-                        Insets bars = insets.getInsets(
-                                WindowInsetsCompat.Type.systemBars()
-                                        | WindowInsetsCompat.Type.displayCutout());
-                        float density = 1f;
-                        try {
-                            density = getResources().getDisplayMetrics().density;
-                            if (density <= 0f) density = 1f;
-                        } catch (Throwable ignored) {}
-                        int navBarRes = 0;
-                        try {
-                            int resId = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
-                            if (resId > 0) navBarRes = Math.round(getResources().getDimensionPixelSize(resId) / density);
-                        } catch (Throwable ignored) {}
-                        return Math.min(Math.max(Math.round(bars.bottom / density), navBarRes), 80);
-                    }
-                }
+                return currentInsets()[1];
             } catch (Throwable ignored) {}
             return pendingBottom;
         }
+
+        @android.webkit.JavascriptInterface
+        public int getTopInset() {
+            try {
+                return currentInsets()[0];
+            } catch (Throwable ignored) {}
+            return pendingTop;
+        }
+    }
+
+    /**
+     * Convert WindowInsets system-bar + display-cutout insets into CSS pixels
+     * (1 CSS px ~= 1 dp), capped to sane maxima. The bottom is floored to the
+     * platform navigation_bar_height so 3-button bars are always cleared even
+     * when the live inset is momentarily reported as 0.
+     */
+    private int[] computeSystemInsets(WindowInsetsCompat windowInsets) {
+        int top = 0;
+        int bottom = 0;
+        float density = 1f;
+        try {
+            density = getResources().getDisplayMetrics().density;
+            if (density <= 0f) density = 1f;
+        } catch (Throwable ignored) {}
+        try {
+            if (windowInsets != null) {
+                Insets bars = windowInsets.getInsets(
+                        WindowInsetsCompat.Type.systemBars()
+                                | WindowInsetsCompat.Type.displayCutout());
+                top = Math.min(Math.round(bars.top / density), 96);
+                bottom = Math.round(bars.bottom / density);
+            }
+            int navBarRes = 0;
+            try {
+                int resId = getResources().getIdentifier("navigation_bar_height", "dimen", "android");
+                if (resId > 0) navBarRes = Math.round(getResources().getDimensionPixelSize(resId) / density);
+            } catch (Throwable ignored) {}
+            bottom = Math.min(Math.max(bottom, navBarRes), 80);
+        } catch (Throwable ignored) {}
+        return new int[]{top, bottom};
+    }
+
+    /** Live insets from the root window, falling back to the last forwarded values. */
+    private int[] currentInsets() {
+        try {
+            View content = findViewById(android.R.id.content);
+            if (content != null) {
+                WindowInsetsCompat insets = ViewCompat.getRootWindowInsets(content);
+                if (insets != null) {
+                    return computeSystemInsets(insets);
+                }
+            }
+        } catch (Throwable ignored) {}
+        return new int[]{pendingTop, pendingBottom};
     }
 
     /**

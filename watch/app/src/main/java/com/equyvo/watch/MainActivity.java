@@ -24,6 +24,8 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         ScrollView scroller = new ScrollView(this);
+        scroller.setFillViewport(true);
+        scroller.setBackgroundColor(Color.BLACK);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -49,6 +51,11 @@ public class MainActivity extends Activity {
         addAction(root, "Discover", "Open Equyvo on your phone to browse.");
         addAction(root, "Chats", "Open Equyvo on your phone to reply.");
         addAction(root, "Notifications", "Live alerts appear here when your phone is paired.");
+
+        // Attach the UI to the window. Without this the activity launches to a
+        // blank black screen (Galaxy Store rejected it as "Unable to run APP").
+        scroller.addView(root);
+        setContentView(scroller);
     }
 
     private void addSpace(LinearLayout root, int px) {

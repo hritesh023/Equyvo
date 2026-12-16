@@ -174,6 +174,17 @@ html.cap-native {
 .eq-safe-top {
   padding-top: max(1rem, var(--native-safe-top, 0px), env(safe-area-inset-top, 0px)) !important;
 }
+
+/* Full-screen mobile search overlay: title and close button sit below the
+   status bar / notification shade with breathing room on every device
+   (native Android cap-native 48px floor, iOS env(), or plain web). */
+.eq-search-overlay {
+  --eq-search-top: max(4.5rem, calc(var(--equyvo-safe-top, 0px) + 1.5rem));
+  padding-top: var(--eq-search-top) !important;
+}
+.eq-search-overlay > .eq-dialog-close {
+  top: calc(var(--eq-search-top) + 0.25rem) !important;
+}
 .eq-safe-bottom {
   /* Floor raised so the default 3-button / tablet nav bar (48-56dp) can
      never cover fullscreen bottom action bars. */

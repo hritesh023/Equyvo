@@ -1,8 +1,31 @@
 import { useEffect } from 'react';
 
+type AndroidNavBridge = {
+  getTopInset?: () => number;
+  getBottomInset?: () => number;
+};
+
+const readBridgeInset = (
+  bridge: AndroidNavBridge | undefined,
+  method: 'getTopInset' | 'getBottomInset',
+): number => {
+  try {
+    const fn = bridge?.[method];
+    if (typeof fn !== 'function') return 0;
+    const value = Number(fn.call(bridge));
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  } catch {
+    return 0;
+  }
+};
+
 /**
- * Auto-detects the device's bottom navigation style and adjusts the safe-bottom
- * floor. MutationObserver is intentionally NOT used: observing `documentElement`
+ * Auto-detects the device's system bar style and publishes the real insets as
+ * CSS variables so the web layer can keep the app's bottom navigation above
+ * Android's system navigation bar (3-button 48dp bar or gesture pill), on
+ * cold start and after any WebView page reload.
+ *
+ * MutationObserver is intentionally NOT used: observing `documentElement`
  * attributes (which many hooks update) re-triggered apply() in a loop and hung
  * the WebView on some devices.
  */
@@ -13,12 +36,34 @@ export function useNavMode() {
 
     const readInset = (): number => {
       try {
-        const nativeRaw = getComputedStyle(root).getPropertyValue('--native-safe-bottom').trim();
-        const nativeNum = parseFloat(nativeRaw);
-        if (Number.isFinite(nativeNum) && nativeNum > 0) {
+        const bridge = (window as any)?.AndroidNav as AndroidNavBridge | undefined;
+        const isNative =
+          root.classList.contains('cap-native') ||
+          !!(window as any)?.Capacitor?.isNativePlatform?.() ||
+          typeof bridge?.getBottomInset === 'function';
+
+        const cssNativeTop =
+          parseFloat(getComputedStyle(root).getPropertyValue('--native-safe-top')) || 0;
+        const cssNativeBottom =
+          parseFloat(getComputedStyle(root).getPropertyValue('--native-safe-bottom')) || 0;
+
+        // Live value straight from MainActivity's insets bridge. This works
+        // even after a reload where the one-shot native JS injection was lost.
+        const bridgeTop = readBridgeInset(bridge, 'getTopInset');
+        const bridgeBottom = readBridgeInset(bridge, 'getBottomInset');
+        const nativeTop = Math.max(cssNativeTop, bridgeTop);
+        const nativeBottom = Math.max(cssNativeBottom, bridgeBottom);
+
+        if (isNative && (nativeTop > 0 || nativeBottom > 0)) {
           root.classList.add('cap-native');
-          return nativeNum;
+          // Keep the vars in sync for every screen that reads them directly
+          // (search overlay, fullscreen controls, story header...).
+          root.style.setProperty('--native-safe-top', `${Math.round(nativeTop)}px`);
+          root.style.setProperty('--native-safe-bottom', `${Math.round(nativeBottom)}px`);
         }
+
+        if (nativeBottom > 0) return nativeBottom;
+
         let probe: HTMLDivElement | null = document.createElement('div');
         probe.style.cssText =
           'position:fixed;bottom:0;left:0;visibility:hidden;pointer-events:none;' +
@@ -40,7 +85,10 @@ export function useNavMode() {
         const isButtons = inset >= 24;
         const newMode = isButtons ? 'buttons' : 'gesture';
         const newFloor = '32px';
-        const newSafe = Math.max(32, inset) + 'px';
+        // Preserve the designed 32px floor on gesture navigation (24dp pill)
+        // and leave an 8px gap above a 3-button navbar (48dp) so the system
+        // buttons never cover the app's floating bottom nav.
+        const newSafe = `${Math.max(32, inset > 0 ? inset + 8 : 32)}px`;
 
         const currentMode = root.getAttribute('data-nav-mode');
         const currentSafe = root.style.getPropertyValue('--equyvo-safe-bottom').trim();
@@ -68,6 +116,7 @@ export function useNavMode() {
     window.addEventListener('resize', onAny);
     window.addEventListener('orientationchange', onAny);
     window.addEventListener('pageshow', onAny);
+    window.addEventListener('focus', onAny);
     document.addEventListener('visibilitychange', onAny);
     window.visualViewport?.addEventListener('resize', onAny);
 
@@ -79,6 +128,7 @@ export function useNavMode() {
       window.removeEventListener('resize', onAny);
       window.removeEventListener('orientationchange', onAny);
       window.removeEventListener('pageshow', onAny);
+      window.removeEventListener('focus', onAny);
       document.removeEventListener('visibilitychange', onAny);
       window.visualViewport?.removeEventListener('resize', onAny);
       timers.forEach((t) => window.clearTimeout(t));
