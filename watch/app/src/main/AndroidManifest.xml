@@ -15,6 +15,12 @@
 
         <uses-library android:name="com.google.android.wearable" android:required="false" />
 
+        <!-- Standalone Wear OS / One UI Watch app: no phone companion binary is
+             required to install or launch it on Galaxy Watch. -->
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="true" />
+
         <activity
             android:name=".MainActivity"
             android:exported="true"
