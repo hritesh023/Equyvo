@@ -131,18 +131,19 @@ public class MainActivity extends Activity {
 
         // Samsung IAP requirement: check owned subscriptions on every launch
         // (onResume runs right after onCreate, and again after checkout).
-        if (hasToken()) findAndVerifyOwned();
+        findAndVerifyOwned();
     }
 
     private void findAndVerifyOwned() {
+        // Always call getOwnedList() on launch (Samsung IAP requirement).
         queryOwnedProducts();
-        fetchEntitlements();
+        if (hasToken()) fetchEntitlements();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (hasToken()) findAndVerifyOwned();
+        findAndVerifyOwned();
     }
 
     @Override
@@ -272,6 +273,7 @@ public class MainActivity extends Activity {
                             .apply();
                     fetchEntitlementsBlocking();
                     mainHandler.post(() -> {
+                        queryOwnedProducts();
                         Toast.makeText(this, "Signed in", Toast.LENGTH_SHORT).show();
                         showPlansScreen();
                     });
