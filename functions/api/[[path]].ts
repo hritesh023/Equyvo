@@ -4076,6 +4076,122 @@ async function validateRealEmail(env, email) {
   return { ok: true };
 }
 
+// =============== Samsung Galaxy Store IAP (Equyvo Watch) ===============
+const SAMSUNG_WATCH_PACKAGE = 'equyvo.acronous.com.watch';
+const SAMSUNG_IAP_SERVICE_ACCOUNT_ID = '04825ab5-560b-4a97-9eb1-49b30a11e002';
+const SAMSUNG_WATCH_PLAN_BY_ITEM: Record<string, string> = {
+  equyvo_plus_monthly: 'eq_plus',
+  equyvo_premium_monthly: 'eq_premium',
+  equyvo_creator_monthly: 'eq_creator',
+  equyvo_creator_pro_monthly: 'eq_creator_pro',
+};
+
+function samsungBase64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function samsungPrivateKeyPem(env: any): string {
+  const b64 = String(env.SAMSUNG_IAP_PRIVATE_KEY_B64 || '').trim();
+  if (b64) {
+    try { return atob(b64); } catch { /* fall through */ }
+  }
+  return String(env.SAMSUNG_IAP_PRIVATE_KEY || '');
+}
+
+async function getSamsungIapAccessToken(env: any, forceRefresh = false): Promise<string> {
+  if (!forceRefresh) {
+    try {
+      const cached = await env.EQUYVO_KV.get('samsung:iap:access_token');
+      if (cached) return cached;
+    } catch { /* ignore */ }
+  }
+  const pem = samsungPrivateKeyPem(env);
+  if (!pem || pem.indexOf('BEGIN') < 0) {
+    throw new Error('Samsung IAP service account key is not configured.');
+  }
+  const b64 = pem.replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
+  const raw = atob(b64);
+  const der = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) der[i] = raw.charCodeAt(i);
+  const key = await crypto.subtle.importKey(
+    'pkcs8',
+    der.buffer,
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['sign'],
+  );
+  const enc = new TextEncoder();
+  const iat = Math.floor(Date.now() / 1000);
+  const header = samsungBase64Url(enc.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
+  const claims = samsungBase64Url(enc.encode(JSON.stringify({
+    iss: SAMSUNG_IAP_SERVICE_ACCOUNT_ID,
+    scopes: ['publishing'],
+    iat,
+    exp: iat + 1200,
+  })));
+  const signingInput = header + '.' + claims;
+  const sig = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', key, enc.encode(signingInput));
+  const jwt = signingInput + '.' + samsungBase64Url(new Uint8Array(sig));
+  const res = await fetch('https://devapi.samsungapps.com/auth/accessToken', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', Authorization: 'Bearer ' + jwt },
+    body: '{}',
+  });
+  const j = await res.json().catch(() => null);
+  const token = j && j.createdItem && j.createdItem.accessToken;
+  if (!res.ok || !token) throw new Error('Samsung IAP authentication failed (' + res.status + ').');
+  try {
+    await env.EQUYVO_KV.put('samsung:iap:access_token', token, { expirationTtl: 30 * 86400 });
+  } catch { /* ignore cache write */ }
+  return token;
+}
+
+async function samsungDevApi(env: any, method: string, apiPath: string, body?: any): Promise<{ ok: boolean; status: number; data: any }> {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const token = await getSamsungIapAccessToken(env, attempt === 1);
+    const res = await fetch('https://devapi.samsungapps.com' + apiPath, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + token,
+        'service-account-id': SAMSUNG_IAP_SERVICE_ACCOUNT_ID,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => null);
+    if (res.status === 401 && attempt === 0) {
+      try { await env.EQUYVO_KV.delete('samsung:iap:access_token'); } catch { /* ignore */ }
+      continue;
+    }
+    return { ok: res.ok, status: res.status, data };
+  }
+  return { ok: false, status: 401, data: null };
+}
+
+async function acknowledgeSamsungPurchase(env: any, purchaseId: string): Promise<boolean> {
+  try {
+    const r = await samsungDevApi(
+      env,
+      'PATCH',
+      `/iap/v6/applications/${SAMSUNG_WATCH_PACKAGE}/purchases/${encodeURIComponent(purchaseId)}`,
+      { action: 'acknowledge' },
+    );
+    return r.ok;
+  } catch {
+    return false;
+  }
+}
+
+function parseSamsungDate(value: any): number {
+  const s = String(value || '').trim();
+  if (!s) return 0;
+  const iso = s.replace(' ', 'T').replace(/\s*GMT\s*$/i, 'Z');
+  const t = Date.parse(iso);
+  return Number.isFinite(t) ? t : 0;
+}
+
 export const onRequest = async (context) => {
   const { request, env } = context;
   const url = new URL(request.url);
@@ -4477,6 +4593,7 @@ export const onRequest = async (context) => {
         entitlements: planEntitlements(planId),
         aiCredits: { used: ai.used, quota: ai.quota, remaining: Math.max(0, ai.quota - ai.used), month: ai.month },
       }, error: null }, 200, cors);
+    }
 
     // AMAZON IAP: verify an Amazon Appstore receipt with RVS, then record the
     // granted plan locally (same KV grant resolvePlan reads). The client never
@@ -4522,6 +4639,88 @@ export const onRequest = async (context) => {
       }
     }
 
+    // SAMSUNG GALAXY STORE IAP (Equyvo Watch): verify the Samsung receipt +
+    // subscription status server-side, bind the purchase to one Equyvo account,
+    // grant the matching existing plan and acknowledge the purchase server-side.
+    if (path === '/api/samsung/verify' && method === 'POST') {
+      const actor = await getActor(request, env);
+      const denied = actorResponse(actor, env, cors);
+      if (denied) return denied;
+      const body = await readJson(request);
+      const purchaseId = String(body.purchaseId || '').trim().slice(0, 220);
+      const sentItemId = String(body.itemId || '').trim().slice(0, 150);
+      if (!purchaseId) return json({ error: 'Missing Samsung purchase ID.' }, 400, cors);
+      if (!(await rateLimit(env.EQUYVO_KV, 'samsung_iap_verify', 'u:' + actor.id, 30)).ok) {
+        return json({ error: 'Too many purchase verification attempts. Please wait a minute.' }, 429, cors);
+      }
+      try {
+        const receiptRes = await fetch(
+          'https://iap.samsungapps.com/iap/v6/receipt?purchaseID=' + encodeURIComponent(purchaseId),
+          { headers: { Accept: 'application/json' } },
+        );
+        const receipt = await receiptRes.json().catch(() => null);
+        if (!receiptRes.ok || !receipt || receipt.status !== 'success') {
+          return json({ error: 'Samsung could not verify this purchase.' }, 400, cors);
+        }
+        if (String(receipt.packageName || '') !== SAMSUNG_WATCH_PACKAGE) {
+          return json({ error: 'This receipt is not for Equyvo Watch.' }, 400, cors);
+        }
+        const receiptItem = String(receipt.itemId || '');
+        if (sentItemId && receiptItem && sentItemId !== receiptItem) {
+          return json({ error: 'Purchase does not match the selected plan.' }, 400, cors);
+        }
+        const planId = SAMSUNG_WATCH_PLAN_BY_ITEM[receiptItem] || SAMSUNG_WATCH_PLAN_BY_ITEM[sentItemId];
+        if (!planId) return json({ error: 'Unknown Samsung subscription product.' }, 400, cors);
+        if (receipt.itemType && String(receipt.itemType).toLowerCase() !== 'subscription') {
+          return json({ error: 'Only subscription purchases are accepted.' }, 400, cors);
+        }
+        if (receipt.mode && String(receipt.mode) !== 'PRODUCTION' && env.SAMSUNG_IAP_ALLOW_TEST !== 'true') {
+          return json({ error: 'Test purchases are not accepted in production.' }, 400, cors);
+        }
+        // Subscription status is authoritative for the paid period + real mode.
+        const subRes = await samsungDevApi(
+          env,
+          'GET',
+          `/iap/seller/v6/applications/${SAMSUNG_WATCH_PACKAGE}/purchases/subscriptions/${encodeURIComponent(purchaseId)}`,
+        );
+        const sub = subRes.data || {};
+        if (!subRes.ok || !sub || !sub.subscriptionEndDate) {
+          return json({ error: 'Samsung could not confirm the subscription status.' }, 400, cors);
+        }
+        if (sub.realMode && String(sub.realMode) !== 'Y' && env.SAMSUNG_IAP_ALLOW_TEST !== 'true') {
+          return json({ error: 'Test purchases are not accepted in production.' }, 400, cors);
+        }
+        if (sub.itemID && String(sub.itemID) !== receiptItem && String(sub.itemID) !== sentItemId) {
+          return json({ error: 'Subscription product does not match the receipt.' }, 400, cors);
+        }
+        const subStatus = String(sub.subscriptionStatus || '');
+        if (subStatus && subStatus !== 'ACTIVE' && subStatus !== 'CANCEL') {
+          return json({ error: 'This subscription is not active.' }, 400, cors);
+        }
+        let until = parseSamsungDate(sub.subscriptionEndDate);
+        const graceUntil = parseSamsungDate(sub.gracePeriodEndDate);
+        if (graceUntil > until) until = graceUntil;
+        if (!until || until <= Date.now()) {
+          return json({ error: 'This subscription has expired.' }, 400, cors);
+        }
+        // Bind each Samsung purchaseId to one Equyvo account.
+        const bindKey = 'samsung:purchase:' + purchaseId.slice(0, 200);
+        const existingOwner = await env.EQUYVO_KV.get(bindKey);
+        if (existingOwner && existingOwner !== actor.id) {
+          return json({ error: 'This purchase is already linked to another account.' }, 409, cors);
+        }
+        await putLocalGrant(env, actor.id, actor.email, planId, until, 'samsung:' + purchaseId);
+        try {
+          await env.EQUYVO_KV.put(bindKey, actor.id, { expirationTtl: 400 * 86400 });
+        } catch { /* ignore */ }
+        let acknowledged = false;
+        try { acknowledged = await acknowledgeSamsungPurchase(env, purchaseId); } catch { acknowledged = false; }
+        return json({ data: { planId, until, source: 'samsung', acknowledged }, error: null }, 200, cors);
+      } catch {
+        return json({ error: 'Samsung purchase verification failed. Please try again.' }, 502, cors);
+      }
+    }
+
     // REWARDED UPLOAD BOOST: watch one ad -> 500MB upload limit for 24h (free plan).
     if (path === '/api/rewards/upload-boost' && method === 'POST') {
       const actor = await getActor(request, env);
@@ -4561,7 +4760,6 @@ export const onRequest = async (context) => {
       if (denied) return denied;
       const { planId, source } = await resolvePlan(env, actor, bearerFrom(request));
       return json({ data: { ...planEntitlements(planId), source }, error: null }, 200, cors);
-    }
     }
 
     // POSTS (interest-ranked when userId/sort present; plain otherwise ΓÇö
