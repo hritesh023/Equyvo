@@ -25,6 +25,12 @@ bucket_name = "equyvo-media"
 binding = "EQUYVO_D1"
 database_name = "equyvo-db"
 database_id = "af7ffe1a-d34e-41df-af3f-d9b539864655"
+
+# Strongly-consistent admin control flags (bans + admin plan overrides).
+[[d1_databases]]
+binding = "CONTROL_DB"
+database_name = "acronous-control"
+database_id = "881ed3c0-6e4e-4ab8-b271-44222187d43c"
 # --- Production vars (set secrets via dashboard / `wrangler pages secret put`) ---
 # REQUIRED secrets (never commit, never expose with VITE_ prefix):
 #   CLOUDINARY_CLOUD_NAME, CLOUDINARY_UPLOAD_PRESET,

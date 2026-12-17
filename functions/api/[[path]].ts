@@ -19,6 +19,8 @@
 
 export interface Env {
   EQUYVO_KV: KVNamespace;
+  // Strongly-consistent admin control flags (bans + plan overrides).
+  CONTROL_DB?: D1Database;
   // Optional R2 bucket for permanent media warehouse (zero egress).
   // Bind in wrangler.toml / Pages dashboard as EQUYVO_R2.
   EQUYVO_R2?: R2Bucket;
@@ -2771,15 +2773,37 @@ async function requiresVerifiedWrites(env) {
   return flag !== 'false' && flag !== '0';
 }
 
-/** A deleted account's leftover sessions must stop working immediately. */
+/** A deleted/banned account's leftover sessions and tokens stop working immediately. */
+async function d1ControlFlag(env, key) {
+  if (!env?.CONTROL_DB) return undefined;
+  try {
+    const row = await env.CONTROL_DB.prepare('SELECT value FROM flags WHERE key = ?').bind(key).first();
+    if (!row) return undefined;
+    return String(row.value || '');
+  } catch { return undefined; }
+}
+async function blockedByAdminFlag(env, d1Key, kvKey) {
+  const d = await d1ControlFlag(env, d1Key);
+  if (d !== undefined) return d !== '';
+  if (kvKey) {
+    try { return !!(await env.EQUYVO_KV.get(kvKey)); } catch { /* ignore */ }
+  }
+  return false;
+}
+async function isAccountBlocked(env, id, email) {
+  const e = String(email || '').trim().toLowerCase();
+  const i = String(id || '').trim().toLowerCase();
+  // Global Acronous ban (dashboard global-ban) applies to Equyvo SSO emails too.
+  if (e && await blockedByAdminFlag(env, 'ban:' + e, '')) return true;
+  if (e && await blockedByAdminFlag(env, 'appban:equyvo:' + e, 'auth:blocked:' + e)) return true;
+  if (i && await blockedByAdminFlag(env, 'appbanid:equyvo:' + i, 'auth:blockedid:' + i)) return true;
+  return false;
+}
 async function sessionRevoked(env, sessionUser) {
   const email = String(sessionUser?.email || '').trim().toLowerCase();
-  if (!email) return false;
-  try {
-    return !!(await env.EQUYVO_KV.get('auth:blocked:' + email));
-  } catch {
-    return false;
-  }
+  const id = String(sessionUser?.id || '').trim();
+  if (!email && !id) return false;
+  return await isAccountBlocked(env, id, email);
 }
 async function getActor(request, env, body) {
   const auth = request.headers.get('Authorization') || '';
@@ -2805,11 +2829,13 @@ async function getActor(request, env, body) {
       const user = await verifyCognitoToken(token, env);
       if (user) {
         const who = await canonicalIdentity(env, user.id, user.email);
+        if (await isAccountBlocked(env, who.id, who.email) || await isAccountBlocked(env, user.id, user.email)) return null;
         return { ...user, id: who.id, email: who.email };
       }
       const central = await verifyCentralJWT(token, env);
       if (central) {
         const who = await canonicalIdentity(env, central.id, central.email);
+        if (await isAccountBlocked(env, who.id, who.email) || await isAccountBlocked(env, central.id, central.email)) return null;
         return { ...central, id: who.id, email: who.email };
       }
       // A present-but-invalid Bearer token is an auth failure, not a
@@ -2969,6 +2995,41 @@ async function rateLimit(kv, kind, actorId, limitOverride) {
 async function resolvePlan(env, actor, bearerToken) {
   const fallback = { planId: DEFAULT_PLAN_ID, source: 'fallback-free' };
   if (!actor) return fallback;
+  // Strongly-consistent D1 admin override (dashboard.acronous.com).
+  // "__clear__" suppresses the KV admin override while KV delete propagates.
+  let d1ClearAdmin = false;
+  if (env.CONTROL_DB) {
+    try {
+      const row = await env.CONTROL_DB.prepare('SELECT value FROM flags WHERE key = ?').bind('eqplan:' + actor.id).first();
+      if (row) {
+        if (!row.value) d1ClearAdmin = true;
+        else {
+          const p = JSON.parse(row.value);
+          if (p && p.planId === '__clear__') d1ClearAdmin = true;
+          else if (p && PLAN_IDS.has(p.planId)) {
+            const until = Number(p.until || 0);
+            if (!until || until > Date.now()) {
+              return { planId: p.planId, source: 'admin', until };
+            }
+          }
+        }
+      }
+    } catch { /* fall through */ }
+  }
+  // Admin override written by dashboard.acronous.com (plan:admin:<actorId>).
+  // eq_free + until=0 locks the account to free regardless of billing grants.
+  if (!d1ClearAdmin) {
+    try {
+      const adminRaw = await env.EQUYVO_KV.get('plan:admin:' + actor.id);
+      if (adminRaw) {
+        const p = JSON.parse(adminRaw);
+        const until = Number(p?.until || 0);
+        if (p && PLAN_IDS.has(p.planId) && (!until || until > Date.now())) {
+          return { planId: p.planId, source: 'admin', until };
+        }
+      }
+    } catch { /* ignore */ }
+  }
   try {
     const cached = await env.EQUYVO_KV.get(KEYS.PLAN_CACHE(actor.id));
     if (cached) {
@@ -4248,7 +4309,7 @@ export const onRequest = async (context) => {
         return json({ error: 'Too many sign-up attempts. Please wait a minute and try again.' }, 429, cors);
       }
       // Deleted/banned emails stay unavailable (tombstone wins over signup).
-      if (await kv.get('auth:blocked:' + email)) {
+      if (await isAccountBlocked(env, '', email)) {
         return json({ error: 'This email is no longer available.' }, 403, cors);
       }
       const existing = await kv.get('auth:user:' + email);
@@ -4324,7 +4385,7 @@ export const onRequest = async (context) => {
       }
       // Deleted/banned accounts stay dead: without this tombstone, the
       // auto-provision fallback below would resurrect them on login.
-      if (await kv.get('auth:blocked:' + email)) {
+      if (await isAccountBlocked(env, '', email)) {
         return json({ error: 'This account is no longer available.' }, 403, cors);
       }
       const raw = await kv.get('auth:user:' + email);
