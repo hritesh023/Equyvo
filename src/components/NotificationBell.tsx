@@ -20,6 +20,7 @@ import { useBackOverlay } from '@/lib/back-navigation';
 import { useNavigate } from 'react-router-dom';
 import { showSuccess, showError } from '@/utils/toast';
 import { navigateToProfile } from '@/utils/profile-navigation';
+import { IS_AMAZON_BUILD } from '@/lib/store-channel';
 
 const kindLabel: Record<AppNotification['kind'], string> = {
   follow_request: 'Follow request',
@@ -172,7 +173,7 @@ export function NotificationBell() {
 
   return (
     <>
-      <Button variant="ghost" size="icon" className="relative" aria-label="Notifications" title="Notifications" onClick={() => setOpen((v) => !v)}>
+      <Button variant="ghost" size="icon" className={`relative${IS_AMAZON_BUILD ? ' amazon-tap-target' : ''}`} aria-label="Notifications" title="Notifications" onClick={() => setOpen((v) => !v)}>
         <Bell className="h-[1.2rem] w-[1.2rem]" />
         {count > 0 && (
           <span className="absolute -right-0.5 -top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white">

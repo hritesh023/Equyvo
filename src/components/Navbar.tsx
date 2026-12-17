@@ -13,6 +13,7 @@ import AppLogo from './AppLogo';
 import { showSuccess } from '@/utils/toast';
 import { navigateToOwnProfile } from '@/utils/profile-navigation';
 import { getStoredUser } from '@/lib/auth';
+import { IS_AMAZON_BUILD } from '@/lib/store-channel';
 import {
   Dialog,
   DialogContent,
@@ -155,7 +156,7 @@ const Navbar = ({ user, onSignOut }: NavbarProps) => {
         >
           <div className="flex items-center justify-between gap-2 py-1.5">
             {/* Logo + wordmark (single instance, links home) */}
-            <Link to="/app/home" className="flex items-center gap-2 shrink-0" aria-label="Equyvo home">
+            <Link to="/app/home" className="amazon-tap-target flex items-center gap-2 shrink-0" aria-label="Equyvo home">
               <AppLogo className="h-6 w-6" />
               <span className="text-base font-bold italic bg-clip-text text-transparent bg-gradient-to-r from-pink-400 via-purple-500 to-cyan-400 leading-loose py-1 pr-0.5 overflow-visible" style={{ fontFamily: "'Pacifico', cursive" }}>equyvo</span>
             </Link>
@@ -167,7 +168,7 @@ const Navbar = ({ user, onSignOut }: NavbarProps) => {
                 size="icon"
                 onClick={() => setMobileSearchOpen(true)}
                 aria-label="Search Equyvo"
-                className="text-foreground hover:bg-accent/50 transition-all duration-200 h-9 w-9"
+                className="amazon-tap-target text-foreground hover:bg-accent/50 transition-all duration-200 h-9 w-9"
               >
                 <Search className="h-[18px] w-[18px]" />
               </Button>
@@ -180,14 +181,20 @@ const Navbar = ({ user, onSignOut }: NavbarProps) => {
 
               {/* Profile button */}
               {effectiveUser && (
-                <Avatar
-                  className="h-7 w-7 cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all duration-200"
+                <button
+                  type="button"
+                  className="amazon-tap-target rounded-full border-0 bg-transparent p-0"
                   onClick={() => navigateToOwnProfile(navigate)}
                   title="Your Profile"
+                  aria-label="Open your profile"
                 >
-                  <AvatarImage src={profileAvatar || effectiveUser.user_metadata?.avatar_url} alt={effectiveUser.email} />
-                  <AvatarFallback className="text-xs">{effectiveUser.email?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
-                </Avatar>
+                  <Avatar
+                    className="h-7 w-7 cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all duration-200"
+                  >
+                    <AvatarImage src={profileAvatar || effectiveUser.user_metadata?.avatar_url} alt={effectiveUser.email} />
+                    <AvatarFallback className="text-xs">{effectiveUser.email?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
+                  </Avatar>
+                </button>
               )}
             </div>
           </div>
@@ -200,7 +207,7 @@ const Navbar = ({ user, onSignOut }: NavbarProps) => {
           <div className="mx-auto flex w-full max-w-screen-2xl items-center justify-between px-2 py-2 sm:px-3 md:px-4 md:py-3">
             {/* Logo */}
             <div className="flex items-center gap-1 sm:gap-2">
-              <Link to="/" className="flex items-center gap-1 sm:gap-2">
+              <Link to="/" className="amazon-tap-target flex items-center gap-1 sm:gap-2">
                 <AppLogo className="h-6 w-6 sm:h-7 sm:w-7 md:h-8 md:w-8" />
                 <span className="text-sm sm:text-base md:text-xl font-bold italic bg-clip-text text-transparent bg-gradient-to-r from-pink-400 via-purple-500 to-cyan-400 hidden sm:block leading-loose py-1 pr-0.5 overflow-visible" style={{ fontFamily: "'Pacifico', cursive" }}>equyvo</span>
               </Link>
@@ -220,12 +227,12 @@ const Navbar = ({ user, onSignOut }: NavbarProps) => {
             {/* Navigation Links (Desktop) — labels appear from 2xl so the bar
                 never overflows on 1280-1535px screens (icons still navigate) */}
             <div className="flex items-center gap-1 sm:gap-2 md:gap-4">
-              <div className="hidden lg:flex items-center gap-4 xl:gap-6">
+              <div className="amazon-nav-links hidden lg:flex items-center gap-4 xl:gap-6">
                 {navItems.map((item) => (
                   <Link
                     key={item.name}
                     to={item.path}
-                    className={`flex items-center gap-1 text-sm font-medium transition-colors hover:text-primary ${location.pathname === item.path ? 'text-primary' : 'text-muted-foreground'
+                    className={`amazon-tap-target flex items-center gap-1 rounded-md text-sm font-medium transition-colors hover:text-primary ${location.pathname === item.path ? 'text-primary' : 'text-muted-foreground'
                       }`}
                   >
                     <item.icon className="h-4 w-4" />
@@ -241,23 +248,33 @@ const Navbar = ({ user, onSignOut }: NavbarProps) => {
               {/* User Section */}
               {effectiveUser ? (
                 <div className="flex items-center gap-1 sm:gap-2">
-                  <Avatar 
-                    className="h-6 w-6 sm:h-7 sm:w-7 md:h-8 md:w-8 cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all duration-200"
+                  <button
+                    type="button"
+                    className="amazon-tap-target rounded-full border-0 bg-transparent p-0"
                     onClick={() => navigateToOwnProfile(navigate)}
                     title="Your Profile"
+                    aria-label="Open your profile"
                   >
-                    <AvatarImage src={profileAvatar || effectiveUser.user_metadata?.avatar_url} alt={effectiveUser.email} />
-                    <AvatarFallback className="text-xs sm:text-sm md:text-sm">{effectiveUser.email?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
-                  </Avatar>
-                  {user && <Button variant="ghost" size="icon" onClick={onSignOut} title="Sign Out" className="h-6 w-6 sm:h-8 sm:w-8 md:h-10 md:w-10">
+                    <Avatar 
+                      className="h-6 w-6 sm:h-7 sm:w-7 md:h-8 md:w-8 cursor-pointer hover:ring-2 hover:ring-primary/50 transition-all duration-200"
+                    >
+                      <AvatarImage src={profileAvatar || effectiveUser.user_metadata?.avatar_url} alt={effectiveUser.email} />
+                      <AvatarFallback className="text-xs sm:text-sm md:text-sm">{effectiveUser.email?.charAt(0).toUpperCase() || 'U'}</AvatarFallback>
+                    </Avatar>
+                  </button>
+                  {/* The completely-free Amazon build has no accounts/login, so
+                      it must never render a Sign Out button (the old icon here
+                      was a dead control on Fire tablets). Non-Amazon builds
+                      keep the normal account sign-out action. */}
+                  {user && !IS_AMAZON_BUILD && <Button variant="ghost" size="icon" onClick={onSignOut} title="Sign Out" aria-label="Sign Out" className="h-6 w-6 sm:h-8 sm:w-8 md:h-10 md:w-10">
                     <LogOut className="h-2 w-2 sm:h-3 sm:w-3 md:h-4 md:w-4" />
                   </Button>}
                 </div>
-              ) : (
+              ) : !IS_AMAZON_BUILD ? (
                 <Button onClick={() => navigate('/auth')} size="sm" className="text-xs sm:text-sm md:text-sm px-2 sm:px-3 md:px-4">
                   Sign In
                 </Button>
-              )}
+              ) : null}
             </div>
           </div>
         </nav>
