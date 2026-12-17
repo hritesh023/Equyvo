@@ -1770,12 +1770,11 @@ html.cap-native {
 input, textarea { -webkit-user-select: text; user-select: text; }
 
 /* ---------------------------------------------------------------------------
-   Amazon Appstore (Fire tablet) build only: 48dp touch targets.
-   The document gets `equyvo-amazon` from main.tsx only when
-   VITE_STORE_CHANNEL=amazon. Everything else (web, Google Play, Windows)
-   keeps its existing visual density.
+   App-wide 48dp touch targets (Fire / Android / iOS / web).
+   Header controls, desktop nav links, settings controls and the mobile
+   bottom navigation all provide a comfortable 48dp hit area.
    --------------------------------------------------------------------------- */
-html.equyvo-amazon .amazon-tap-target {
+.equyvo-tap-target {
   min-width: 48px;
   min-height: 48px;
   display: inline-flex;
@@ -1783,42 +1782,43 @@ html.equyvo-amazon .amazon-tap-target {
   justify-content: center;
 }
 
-html.equyvo-amazon .amazon-nav-links {
-  /* Each icon link is already a 48px tap target - no extra gap needed. */
-  gap: 0 !important;
+.equyvo-nav-links {
+  /* Each nav link is already a 48px tap target - keep gaps compact so the
+     header search stays usable on 1280-1400px screens. */
+  gap: 4px !important;
 }
 
-html.equyvo-amazon .amazon-settings button:not([role="switch"]) {
+.equyvo-settings button:not([role="switch"]) {
   min-height: 48px;
   min-width: 48px;
 }
 
-html.equyvo-amazon .amazon-settings a {
+.equyvo-settings a {
   display: flex;
   align-items: center;
   min-height: 48px;
 }
 
-html.equyvo-amazon .amazon-settings [role="switch"] {
+.equyvo-settings [role="switch"] {
   position: relative;
   /* Keep the visible 44x24 track while giving the whole 48dp+ row a
      generous tap target via a transparent pseudo-element. */
   touch-action: manipulation;
 }
 
-html.equyvo-amazon .amazon-settings [role="switch"]::after {
+.equyvo-settings [role="switch"]::after {
   content: "";
   position: absolute;
   inset: -12px -8px;
 }
 
-html.equyvo-amazon .touch-target,
-html.equyvo-amazon .mobile-nav-item {
+.touch-target,
+.mobile-nav-item {
   min-height: 48px;
   min-width: 48px;
 }
 
-html.equyvo-amazon button[aria-label="Open settings"] {
+button[aria-label="Open settings"] {
   min-height: 48px;
   min-width: 48px;
 }

@@ -2,14 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
 import ErrorBoundary from "./components/ErrorBoundary";
-import { IS_AMAZON_BUILD } from "./lib/store-channel";
 import "./globals.css";
-
-// Amazon Appstore (Fire tablet) build: mark the document so Amazon-only
-// touch-target sizing applies without changing the web / Google Play UI.
-if (IS_AMAZON_BUILD) {
-  try { document.documentElement.classList.add('equyvo-amazon'); } catch { /* ignore */ }
-}
 
 // Disable copy/cut/paste inside the app for content protection.
 try {

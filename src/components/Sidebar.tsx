@@ -1,9 +1,8 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Home, Compass, PlusCircle, Video, MessageSquare, User, Settings, Globe, Camera, Menu, X, Crown } from 'lucide-react';
+import { Home, Compass, PlusCircle, Video, MessageSquare, User, Settings, Globe, Camera, Crown } from 'lucide-react';
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useIsTablet } from "@/hooks/use-tablet";
-import { Button } from "@/components/ui/button";
 import { useI18n } from '@/lib/i18n';
 import { IS_AMAZON_BUILD } from '@/lib/store-channel';
 
@@ -36,18 +35,6 @@ const Sidebar = ({ isOpen, onToggle }: SidebarProps) => {
 
   return (
     <>
-      {/* Tablet Hamburger Button */}
-      {isTablet && (
-        <Button
-          variant="ghost"
-          size="icon"
-          onClick={onToggle}
-          className="fixed left-4 top-24 z-50 h-10 w-10 bg-background/95 backdrop-blur-xl border border-border/50 shadow-lg"
-        >
-          <Menu className="h-5 w-5" />
-        </Button>
-      )}
-
       {/* Sidebar */}
       <div className={`fixed left-0 top-0 h-full w-64 bg-background/95 backdrop-blur-xl border-r border-border/50 z-40 flex flex-col transition-transform duration-300 ease-in-out ${
         isOpen ? 'translate-x-0' : '-translate-x-full'

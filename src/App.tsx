@@ -710,7 +710,7 @@ const AppContent = () => {
       <div className={`flex-1 flex flex-col min-h-0 transition-all duration-300 ease-in-out ${
         isSidebarOpen && !isMobile ? 'lg:ml-64' : 'lg:ml-0'
       }`}>
-        {shouldShowNavbar && <Navbar user={user} onSignOut={handleSignOut} />}
+        {shouldShowNavbar && <Navbar user={user} onSignOut={handleSignOut} onToggleSidebar={toggleSidebar} />}
         {/* Scrollable content column of the unibody: flex-1 so it exactly
             fills the space between the in-flow top bar and bottom nav;
             edge-fill covers curved left/right display edges. Fixed

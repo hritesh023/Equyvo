@@ -2,10 +2,11 @@ import React, { useState, useEffect, useCallback, useRef, useLayoutEffect } from
 import { useI18n } from '@/lib/i18n';
 import { Link, useLocation } from 'react-router-dom';
 import { useNavigate } from 'react-router-dom';
-import { Home, PlusCircle, MessageSquare, User, LogOut, Settings, Globe, Camera, Search } from 'lucide-react';
+import { Home, PlusCircle, MessageSquare, User, LogOut, Settings, Globe, Camera, Search, Menu } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useIsMobile } from "@/hooks/use-mobile";
+import { useIsTablet } from "@/hooks/use-tablet";
 import { ThemeToggle } from './ThemeToggle';
 import { NotificationBell } from './NotificationBell';
 import SearchSuggest from './SearchSuggest';
@@ -36,6 +37,7 @@ export const navItems = [
 interface NavbarProps {
   user: any;
   onSignOut: () => Promise<void>;
+  onToggleSidebar?: () => void;
 }
 
 /**
@@ -73,10 +75,11 @@ function useFlowBarMeasure(
   }, [ref, cssVar]);
 }
 
-const Navbar = ({ user, onSignOut }: NavbarProps) => {
+const Navbar = ({ user, onSignOut, onToggleSidebar }: NavbarProps) => {
   const { t } = useI18n();
   const location = useLocation();
   const isMobile = useIsMobile();
+  const isTablet = useIsTablet();
   const navigate = useNavigate();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const topBarRef = useRef<HTMLDivElement>(null);
@@ -156,7 +159,7 @@ const Navbar = ({ user, onSignOut }: NavbarProps) => {
         >
           <div className="flex items-center justify-between gap-2 py-1.5">
             {/* Logo + wordmark (single instance, links home) */}
-            <Link to="/app/home" className="amazon-tap-target flex items-center gap-2 shrink-0" aria-label="Equyvo home">
+            <Link to="/app/home" className="equyvo-tap-target flex items-center gap-2 shrink-0" aria-label="Equyvo home">
               <AppLogo className="h-6 w-6" />
               <span className="text-base font-bold italic bg-clip-text text-transparent bg-gradient-to-r from-pink-400 via-purple-500 to-cyan-400 leading-loose py-1 pr-0.5 overflow-visible" style={{ fontFamily: "'Pacifico', cursive" }}>equyvo</span>
             </Link>
@@ -168,7 +171,7 @@ const Navbar = ({ user, onSignOut }: NavbarProps) => {
                 size="icon"
                 onClick={() => setMobileSearchOpen(true)}
                 aria-label="Search Equyvo"
-                className="amazon-tap-target text-foreground hover:bg-accent/50 transition-all duration-200 h-9 w-9"
+                className="equyvo-tap-target text-foreground hover:bg-accent/50 transition-all duration-200 h-9 w-9"
               >
                 <Search className="h-[18px] w-[18px]" />
               </Button>
@@ -183,7 +186,7 @@ const Navbar = ({ user, onSignOut }: NavbarProps) => {
               {effectiveUser && (
                 <button
                   type="button"
-                  className="amazon-tap-target rounded-full border-0 bg-transparent p-0"
+                  className="equyvo-tap-target rounded-full border-0 bg-transparent p-0"
                   onClick={() => navigateToOwnProfile(navigate)}
                   title="Your Profile"
                   aria-label="Open your profile"
@@ -205,9 +208,21 @@ const Navbar = ({ user, onSignOut }: NavbarProps) => {
       {!isMobile && (
         <nav className="z-50 w-full bg-background">
           <div className="mx-auto flex w-full max-w-screen-2xl items-center justify-between px-2 py-2 sm:px-3 md:px-4 md:py-3">
-            {/* Logo */}
+            {/* Logo (+ in-flow tablet navigation button so it never overlaps content) */}
             <div className="flex items-center gap-1 sm:gap-2">
-              <Link to="/" className="amazon-tap-target flex items-center gap-1 sm:gap-2">
+              {isTablet && onToggleSidebar && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={onToggleSidebar}
+                  aria-label="Toggle navigation menu"
+                  title="Navigation"
+                  className="equyvo-tap-target shrink-0"
+                >
+                  <Menu className="h-5 w-5" />
+                </Button>
+              )}
+              <Link to="/" className="equyvo-tap-target flex items-center gap-1 sm:gap-2">
                 <AppLogo className="h-6 w-6 sm:h-7 sm:w-7 md:h-8 md:w-8" />
                 <span className="text-sm sm:text-base md:text-xl font-bold italic bg-clip-text text-transparent bg-gradient-to-r from-pink-400 via-purple-500 to-cyan-400 hidden sm:block leading-loose py-1 pr-0.5 overflow-visible" style={{ fontFamily: "'Pacifico', cursive" }}>equyvo</span>
               </Link>
@@ -227,12 +242,12 @@ const Navbar = ({ user, onSignOut }: NavbarProps) => {
             {/* Navigation Links (Desktop) — labels appear from 2xl so the bar
                 never overflows on 1280-1535px screens (icons still navigate) */}
             <div className="flex items-center gap-1 sm:gap-2 md:gap-4">
-              <div className="amazon-nav-links hidden lg:flex items-center gap-4 xl:gap-6">
+              <div className="equyvo-nav-links hidden 2xl:flex items-center gap-4">
                 {navItems.map((item) => (
                   <Link
                     key={item.name}
                     to={item.path}
-                    className={`amazon-tap-target flex items-center gap-1 rounded-md text-sm font-medium transition-colors hover:text-primary ${location.pathname === item.path ? 'text-primary' : 'text-muted-foreground'
+                    className={`equyvo-tap-target flex items-center gap-1 rounded-md text-sm font-medium transition-colors hover:text-primary ${location.pathname === item.path ? 'text-primary' : 'text-muted-foreground'
                       }`}
                   >
                     <item.icon className="h-4 w-4" />
@@ -250,7 +265,7 @@ const Navbar = ({ user, onSignOut }: NavbarProps) => {
                 <div className="flex items-center gap-1 sm:gap-2">
                   <button
                     type="button"
-                    className="amazon-tap-target rounded-full border-0 bg-transparent p-0"
+                    className="equyvo-tap-target rounded-full border-0 bg-transparent p-0"
                     onClick={() => navigateToOwnProfile(navigate)}
                     title="Your Profile"
                     aria-label="Open your profile"
@@ -266,12 +281,12 @@ const Navbar = ({ user, onSignOut }: NavbarProps) => {
                       it must never render a Sign Out button (the old icon here
                       was a dead control on Fire tablets). Non-Amazon builds
                       keep the normal account sign-out action. */}
-                  {user && !IS_AMAZON_BUILD && <Button variant="ghost" size="icon" onClick={onSignOut} title="Sign Out" aria-label="Sign Out" className="h-6 w-6 sm:h-8 sm:w-8 md:h-10 md:w-10">
+                  {user && !IS_AMAZON_BUILD && <Button variant="ghost" size="icon" onClick={onSignOut} title="Sign Out" aria-label="Sign Out" className="equyvo-tap-target h-6 w-6 sm:h-8 sm:w-8 md:h-10 md:w-10">
                     <LogOut className="h-2 w-2 sm:h-3 sm:w-3 md:h-4 md:w-4" />
                   </Button>}
                 </div>
               ) : !IS_AMAZON_BUILD ? (
-                <Button onClick={() => navigate('/auth')} size="sm" className="text-xs sm:text-sm md:text-sm px-2 sm:px-3 md:px-4">
+                <Button onClick={() => navigate('/auth')} size="sm" className="equyvo-tap-target text-xs sm:text-sm md:text-sm px-2 sm:px-3 md:px-4">
                   Sign In
                 </Button>
               ) : null}
