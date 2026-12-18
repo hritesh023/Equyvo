@@ -4,13 +4,21 @@ import App from "./App";
 import ErrorBoundary from "./components/ErrorBoundary";
 import "./globals.css";
 
-// Disable copy/cut/paste inside the app for content protection.
+// Disable copy/cut/paste inside the app for content protection. The context
+// menu stays disabled everywhere EXCEPT explicit app controls that opt in via
+// `data-equyvo-context-menu` (e.g. right-click "delete" on recent searches).
 try {
   const block = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
   document.addEventListener('copy', block, true);
   document.addEventListener('cut', block, true);
   document.addEventListener('paste', block, true);
-  document.addEventListener('contextmenu', block, true);
+  document.addEventListener('contextmenu', (e) => {
+    const target = e.target;
+    const el = target instanceof Element ? target : null;
+    if (el?.closest('[data-equyvo-context-menu]')) return;
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
 } catch { /* ignore */ }
 
 /*

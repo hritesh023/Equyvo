@@ -80,25 +80,31 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
   const inputRef = useRef<HTMLInputElement>(null);
   const longPressTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
+  const lastTouchAtRef = useRef(0);
 
   const { suggestions, isLoading, generateSuggestions, saveSearch, deleteSearch } = useAISearch();
 
+  const confirmDeleteSearch = useCallback((suggestion: SearchSuggestion) => {
+    const ok = window.confirm(`Delete "${suggestion.label}" from recent searches?`);
+    if (ok) {
+      deleteSearch(suggestion.label);
+      if (!query.trim()) {
+        void generateSuggestions('');
+      } else {
+        void generateSuggestions(query);
+      }
+    }
+  }, [deleteSearch, generateSuggestions, query]);
+
   const startLongPress = useCallback((suggestion: SearchSuggestion) => {
+    lastTouchAtRef.current = Date.now();
     longPressedRef.current = false;
     if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
     longPressTimerRef.current = window.setTimeout(() => {
       longPressedRef.current = true;
-      const ok = window.confirm(`Delete "${suggestion.label}" from recent searches?`);
-      if (ok) {
-        deleteSearch(suggestion.label);
-        if (!query.trim()) {
-          void generateSuggestions('');
-        } else {
-          void generateSuggestions(query);
-        }
-      }
+      confirmDeleteSearch(suggestion);
     }, 500);
-  }, [deleteSearch, generateSuggestions, query]);
+  }, [confirmDeleteSearch]);
 
   const cancelLongPress = useCallback(() => {
     if (longPressTimerRef.current) {
@@ -691,6 +697,8 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
                     {groupedSuggestions['recent'].map((suggestion, index) => (
                       <button
                         key={suggestion.id}
+                        data-equyvo-context-menu="true"
+                        title="Right-click to delete from recent searches"
                         onClick={(e) => {
                           if (longPressedRef.current) {
                             e.preventDefault();
@@ -704,12 +712,13 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
                         onTouchMove={cancelLongPress}
                         onContextMenu={(e) => {
                           e.preventDefault();
-                          const ok = window.confirm(`Delete "${suggestion.label}" from recent searches?`);
-                          if (ok) {
-                            deleteSearch(suggestion.label);
-                            if (!query.trim()) void generateSuggestions('');
-                            else void generateSuggestions(query);
-                          }
+                          e.stopPropagation();
+                          // Touch long-press already has its own timer + prompt;
+                          // swallow the synthetic contextmenu so it never shows
+                          // a second delete dialog on mobile/tablets.
+                          if (Date.now() - lastTouchAtRef.current < 1000) return;
+                          cancelLongPress();
+                          confirmDeleteSearch(suggestion);
                         }}
                         className={cn(
                           "w-full flex items-center justify-between p-3 text-left hover:bg-accent/60 transition-all duration-200 rounded-md group transform hover:scale-[1.02]",
@@ -763,12 +772,13 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
                         onTouchMove={cancelLongPress}
                         onContextMenu={(e) => {
                           e.preventDefault();
-                          const ok = window.confirm(`Delete "${suggestion.label}" from recent searches?`);
-                          if (ok) {
-                            deleteSearch(suggestion.label);
-                            if (!query.trim()) void generateSuggestions('');
-                            else void generateSuggestions(query);
-                          }
+                          e.stopPropagation();
+                          // Touch long-press already has its own timer + prompt;
+                          // swallow the synthetic contextmenu so it never shows
+                          // a second delete dialog on mobile/tablets.
+                          if (Date.now() - lastTouchAtRef.current < 1000) return;
+                          cancelLongPress();
+                          confirmDeleteSearch(suggestion);
                         }}
                         className={cn(
                           "w-full flex items-center justify-between p-3 text-left hover:bg-accent/60 transition-all duration-200 rounded-md group transform hover:scale-[1.02]",

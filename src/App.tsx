@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef, useCallback, lazy, Suspense } from 'react';
 import { flushSync } from 'react-dom';
 import { BrowserRouter as Router, Navigate, useLocation, useNavigate, useNavigationType, useParams, useRoutes, type RouteObject } from 'react-router-dom';
 import { ThemeProvider } from './components/theme-provider';
@@ -193,6 +193,7 @@ const AppContent = () => {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
   const isTablet = useIsTablet();
+  const shellRef = useRef<HTMLDivElement | null>(null);
   useNavMode();
 
   // ── Hardware/system back wiring ────────────────────────────────────────
@@ -604,6 +605,51 @@ const AppContent = () => {
   const isPricingPage = !IS_AMAZON_BUILD && (location.pathname === '/pricing' || location.pathname === '/app/pricing');
   const shouldShowNavbar = !!user && !isAuthPage;
 
+  // Mobile browsers: size the app shell to the CURRENT visible viewport.
+  // 100vh is the LARGE viewport on mobile Chrome/Safari, so with the browser
+  // toolbar/URL bar visible the shell overflowed below the fold and pushed
+  // the bottom nav ~90% out of view. 100dvh tracks it natively; this effect
+  // publishes the exact visualViewport height as an inline pixel height for
+  // every mobile browser / older WebView too (updating as browser chrome
+  // slides in/out, keyboard opens, or orientation changes).
+  useLayoutEffect(() => {
+    const el = shellRef.current;
+    if (!el) return;
+    if (!isMobile) {
+      el.style.height = '';
+      return;
+    }
+    let lastHeight = 0;
+    let raf = 0;
+    const apply = () => {
+      const h = Math.round(window.visualViewport?.height || window.innerHeight || 0);
+      if (h > 0 && h !== lastHeight) {
+        lastHeight = h;
+        el.style.height = `${h}px`;
+      }
+    };
+    const schedule = () => {
+      if (raf) return;
+      raf = window.requestAnimationFrame(() => {
+        raf = 0;
+        apply();
+      });
+    };
+    apply();
+    window.addEventListener('resize', schedule);
+    window.addEventListener('orientationchange', schedule);
+    window.visualViewport?.addEventListener('resize', schedule);
+    window.visualViewport?.addEventListener('scroll', schedule);
+    return () => {
+      if (raf) window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', schedule);
+      window.removeEventListener('orientationchange', schedule);
+      window.visualViewport?.removeEventListener('resize', schedule);
+      window.visualViewport?.removeEventListener('scroll', schedule);
+      el.style.height = '';
+    };
+  }, [isMobile, isLoading, isAuthPage, shouldShowNavbar]);
+
   const handleSignOut = async () => {
     if (IS_AMAZON_BUILD) return; // no accounts / no auth pages in Amazon build
     try {
@@ -690,7 +736,10 @@ const AppContent = () => {
        and reserves the OS status-bar safe area itself, so the content
        column needs no extra padding (that would create a double gap).
        Desktop keeps the top nav + sidebar. */
-    <div className={`flex flex-col overflow-hidden bg-background text-foreground ${isMobile ? 'h-screen h-[100svh]' : 'min-h-screen md:h-auto md:overflow-visible'}`}>
+    <div
+      ref={shellRef}
+      className={`flex flex-col overflow-hidden bg-background text-foreground ${isMobile ? 'equyvo-app-shell' : 'min-h-screen md:h-auto md:overflow-visible'}`}
+    >
       {shouldShowNavbar && <Sidebar isOpen={isSidebarOpen} onToggle={toggleSidebar} />}
       
       <div className={`flex-1 flex flex-col min-h-0 transition-all duration-300 ease-in-out ${

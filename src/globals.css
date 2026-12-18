@@ -1763,6 +1763,15 @@ html.cap-native {
 * { -webkit-user-select: none; user-select: none; }
 input, textarea { -webkit-user-select: text; user-select: text; }
 
+/* Mobile browser shell: must match the VISIBLE viewport, not 100vh (which
+   mobile browsers report as the large viewport with URL bar hidden). dvh
+   tracks browser chrome natively; App.tsx also sets the exact measured
+   visualViewport height inline for older browsers/WebViews. */
+.equyvo-app-shell {
+  height: 100vh;
+  height: 100dvh;
+}
+
 /* ---------------------------------------------------------------------------
    App-wide 48dp touch targets (Fire / Android / iOS / web).
    Header controls, desktop nav links, settings controls and the mobile
