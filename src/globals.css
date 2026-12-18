@@ -93,14 +93,14 @@ input, textarea, [contenteditable="true"], select {
   /* Website / browsers: no forced top floor, so the header sits flush at the
      top (no empty gap) on desktop; env() still clears notches on mobile web. */
   --equyvo-safe-top: env(safe-area-inset-top, 0px);
-  --equyvo-safe-bottom-floor: 32px;
+  --equyvo-safe-bottom-floor: 12px;
   --equyvo-safe-bottom: max(var(--equyvo-safe-bottom-floor), env(safe-area-inset-bottom, 0px));
   --equyvo-safe-left: 0px;
   --equyvo-safe-right: 0px;
 
   /* Fallback bar heights (JS measurement refines to exact pixels). */
   --equyvo-bar-top: calc(var(--equyvo-safe-top) + 3.25rem);
-  --equyvo-bar-bottom: calc(4rem + var(--equyvo-safe-bottom));
+  --equyvo-bar-bottom: calc(3.5rem + var(--equyvo-safe-bottom));
 }
 
 /* Phones restore the in-flow top header (logo + search + notifications +
@@ -110,7 +110,7 @@ input, textarea, [contenteditable="true"], select {
    "duplicate second header / covered buttons" symptom). */
 @media (max-width: 767px) {
   :root {
-    --equyvo-bar-top: calc(var(--equyvo-safe-top) + 3.5rem);
+    --equyvo-bar-top: calc(var(--equyvo-safe-top) + 3.25rem);
   }
 }
 
@@ -139,15 +139,13 @@ input, textarea, [contenteditable="true"], select {
   transform: translateX(100%);
 }
 html.cap-native {
-  /* App: floors still guarantee "never 0", whatever the OS/WebView/Capacitor
-     report (all three proved unreliable on curved devices) — but native
-     MainActivity now measures the REAL system-bar + display-cutout insets
-     (capped at 96/64px) and forwards them as --native-safe-top/bottom, so
-     clearance grows above the floor when the device genuinely needs it
-     (proper Android-15 edge-to-edge insets handling). Fixed 28px bottom
-     fill, no side pads. */
-  --equyvo-safe-top: max(48px, var(--native-safe-top, 0px));
-  --equyvo-safe-bottom-floor: 32px;
+  /* Native shell: MainActivity forwards the REAL status-bar/cutout inset.
+     Use it directly with a modest 24px fallback for the first paint (the old
+     48px floor wasted an entire extra row above the header on every phone,
+     which made the app feel cramped on 5-6" displays). Bottom keeps a 12px
+     floor and grows with the measured gesture/3-button bar via useNavMode. */
+  --equyvo-safe-top: max(24px, var(--native-safe-top, 0px));
+  --equyvo-safe-bottom-floor: 12px;
   --equyvo-safe-bottom: max(var(--equyvo-safe-bottom-floor), var(--native-safe-bottom, 0px), env(safe-area-inset-bottom, 0px));
 }
 
@@ -900,17 +898,11 @@ html.cap-native {
     padding-bottom: var(--equyvo-safe-bottom);
   }
 
-  /* Fix mobile navbar bottom spacing */
+  /* Legacy rule: the mobile bottom nav is now in the flex column (never a
+     fixed overlay), so no child of it may receive forced safe-area padding
+     here. Fixed overlays handle their own safe area via .eq-safe-bottom. */
   @media (max-width: 767px) {
-    .fixed.bottom-0 {
-      bottom: 0 !important;
-      margin-bottom: 0 !important;
-      padding-bottom: var(--equyvo-safe-bottom) !important;
-    }
-  }
-
-  /* Enhanced mobile navigation with safe area and better touch targets */
-  @media (max-width: 767px) {
+    /* Enhanced mobile navigation with safe area and better touch targets */
     /* Proper mobile viewport handling: dynamic viewport units track the
        URL bar / gesture bar so the app fills curved screens exactly.
        min-height (not fixed height) so content can grow and scroll. */
@@ -1513,14 +1505,13 @@ html.cap-native {
      Phones, foldables (folded + unfolded), tablets, landscape, portrait,
      desktop and external monitors: bars span the full dynamic viewport
      incl. left/right cutout insets; inner content stays centered + readable.
-     `.mobile-nav-safe` / `.mobile-top-safe` keep their vertical rhythm and
-     only gain the horizontal fill here. */
+     The mobile bottom nav lives IN FLOW as the last row of the unibody shell
+     (never over the page content) and reserves the bottom system-bar inset. */
   .mobile-bottom-nav-fill {
-    width: 100vw;
-    width: 100dvw;
-    max-width: none;
+    width: 100%;
+    max-width: 100%;
     margin: 0;
-    padding-top: 0;
+    padding-top: 0.25rem;
     padding-bottom: max(0px, var(--equyvo-safe-bottom));
     padding-left: max(0px, var(--equyvo-safe-left));
     padding-right: max(0px, var(--equyvo-safe-right));
@@ -1531,9 +1522,8 @@ html.cap-native {
   }
 
   .mobile-top-nav-fill {
-    width: 100vw;
-    width: 100dvw;
-    max-width: none;
+    width: 100%;
+    max-width: 100%;
     margin: 0;
     padding-top: max(0px, var(--equyvo-safe-top));
     padding-left: max(0.5rem, var(--equyvo-safe-left));
@@ -1582,8 +1572,12 @@ html.cap-native {
   /* Landscape phones / foldables: slimmer footer + nav so content keeps room */
   @media (max-height: 500px) and (orientation: landscape) {
     .mobile-bottom-nav-fill {
-      padding-top: 0.125rem;
+      padding-top: 0;
       padding-bottom: calc(var(--equyvo-safe-bottom) + 0.125rem);
+    }
+    .floating-bottom-nav-pill {
+      padding-top: 0 !important;
+      padding-bottom: 0 !important;
     }
 
     .app-footer-fill {
@@ -1780,12 +1774,6 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   display: inline-flex;
   align-items: center;
   justify-content: center;
-}
-
-.equyvo-nav-links {
-  /* Each nav link is already a 48px tap target - keep gaps compact so the
-     header search stays usable on 1280-1400px screens. */
-  gap: 4px !important;
 }
 
 .equyvo-settings button:not([role="switch"]) {

@@ -829,7 +829,7 @@ avatar: m.avatar || m.user?.avatar || '',
         <div className="flex-1 min-w-0">
           <SearchSuggest
             onSearch={handleSearch}
-            placeholder="Search for content, users, tags... (Press '/' to focus)"
+            placeholder="Search content, users, tags..."
             className="w-full"
             showTrending={true}
             maxSuggestions={6}
@@ -1485,7 +1485,7 @@ avatar: m.avatar || m.user?.avatar || '',
   );
 
   return (
-    <div className="max-w-7xl mx-auto pb-24 px-4 pt-6">
+    <div className="max-w-7xl mx-auto pb-8 md:pb-12 px-4 pt-4 md:pt-6">
       <SearchBarSection />
       <FilterControls />
 

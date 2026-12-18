@@ -193,10 +193,12 @@ const FollowingFeed: React.FC<FollowingFeedProps> = ({
   return (
     <>
       <Card className="p-4">
-        <CardTitle className="mb-4 text-lg flex items-center gap-2">
-          <Users className="w-5 h-5 text-blue-500" />
-          Following
-          <span className="text-sm text-muted-foreground font-normal">
+        <CardTitle className="mb-4 text-lg flex flex-col items-start gap-0.5 sm:flex-row sm:items-center sm:gap-2">
+          <span className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+            <Users className="w-5 h-5 text-blue-500" />
+            Following
+          </span>
+          <span className="text-xs sm:text-sm text-muted-foreground font-normal">
             - Content from accounts you follow
           </span>
         </CardTitle>

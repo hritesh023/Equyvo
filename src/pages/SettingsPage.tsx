@@ -147,7 +147,7 @@ const DisplaySettingsCard = () => {
       <CardContent className="space-y-5">
         {/* Text size */}
         <div>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <Label>{t('display.fontSection')}</Label>
             <span className="text-xs font-semibold tabular-nums">{fontPct}%</span>
           </div>
@@ -196,13 +196,13 @@ const DisplaySettingsCard = () => {
         {/* Pinch zoom */}
         <div className="space-y-3">
           <div>
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-3">
               <Label>{t('display.zoomSection')}</Label>
               <span className="text-xs font-semibold tabular-nums">{zoomPct}%</span>
             </div>
             <p className="text-sm text-muted-foreground mb-2">{t('display.zoomOnDesc')}</p>
           </div>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 pr-3">
               <Label>{t('display.zoomOn')}</Label>
               <p className="text-xs text-muted-foreground">{
@@ -212,7 +212,7 @@ const DisplaySettingsCard = () => {
             </div>
             <Switch checked={pinchOn} onCheckedChange={setPinchOn} />
           </div>
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div className="min-w-0 pr-3">
               <Label>{t('display.antimistouch')}</Label>
               <p className="text-xs text-muted-foreground">{t('display.antimistouchDesc')}</p>
@@ -544,9 +544,9 @@ const SettingsPage = () => {
   const { t } = useI18n();
 
   return (
-    <div className="equyvo-settings max-w-4xl mx-auto space-y-6 pb-32">
-      <div className="flex items-center gap-3 mb-6">
-        <h1 className="text-3xl font-bold">{t('nav.settings')}</h1>
+    <div className="equyvo-settings max-w-4xl mx-auto space-y-4 sm:space-y-6 px-3 sm:px-4 md:px-6 pt-2 md:pt-4 pb-10">
+      <div className="flex items-center gap-3 mb-4 sm:mb-6">
+        <h1 className="text-2xl sm:text-3xl font-bold">{t('nav.settings')}</h1>
       </div>
 
       {/* Privacy Settings */}
@@ -561,8 +561,8 @@ const SettingsPage = () => {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
               <Label>Private Profile</Label>
               <p className="text-sm text-muted-foreground">
                 Only approved followers can see your posts
@@ -599,7 +599,7 @@ const SettingsPage = () => {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div>
               <Label>Push Notifications</Label>
               <p className="text-sm text-muted-foreground">
@@ -614,7 +614,7 @@ const SettingsPage = () => {
 
           <Separator />
 
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div>
               <Label>New-upload alerts</Label>
               <p className="text-sm text-muted-foreground">
@@ -632,7 +632,7 @@ const SettingsPage = () => {
 
           <Separator />
 
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div>
               <Label>Live alerts</Label>
               <p className="text-sm text-muted-foreground">
@@ -650,7 +650,7 @@ const SettingsPage = () => {
 
           <Separator />
 
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div>
               <Label>Email Notifications</Label>
               <p className="text-sm text-muted-foreground">
@@ -668,7 +668,7 @@ const SettingsPage = () => {
 
           <Separator />
 
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div>
               <Label>Message Requests</Label>
               <p className="text-sm text-muted-foreground">
@@ -698,7 +698,7 @@ const SettingsPage = () => {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div>
               <Label>{t('settings.darkMode')}</Label>
               <p className="text-sm text-muted-foreground">
@@ -716,7 +716,7 @@ const SettingsPage = () => {
 
           <Separator />
 
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div>
               <Label>Compact View</Label>
               <p className="text-sm text-muted-foreground">
@@ -751,7 +751,7 @@ const SettingsPage = () => {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-3">
             <div>
               <Label>Personalized ads</Label>
               <p className="text-sm text-muted-foreground">

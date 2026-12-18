@@ -317,7 +317,7 @@ const AuthPage = ({ onAuthSuccess }: AuthPageProps) => {
                   <Input
                     id="signup-password"
                     type={showSignupPassword ? 'text' : 'password'}
-                    placeholder="Create a password (min 6 characters)"
+                    placeholder="Min 6 characters"
                     value={signupPassword}
                     onChange={(e) => setSignupPassword(e.target.value)}
                     required

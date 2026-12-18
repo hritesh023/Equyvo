@@ -82,13 +82,13 @@ export function useNavMode() {
     const apply = () => {
       try {
         const inset = readInset();
-        const isButtons = inset >= 24;
+        const isButtons = inset >= 40;
         const newMode = isButtons ? 'buttons' : 'gesture';
-        const newFloor = '32px';
-        // Preserve the designed 32px floor on gesture navigation (24dp pill)
-        // and leave an 8px gap above a 3-button navbar (48dp) so the system
-        // buttons never cover the app's floating bottom nav.
-        const newSafe = `${Math.max(32, inset > 0 ? inset + 8 : 32)}px`;
+        const newFloor = '12px';
+        // Keep the 12px floor on browsers (no system inset) and clear the real
+        // system bar with a compact 4px gap inside the native app, so the
+        // bottom navigation never eats more vertical space than needed.
+        const newSafe = `${Math.max(12, inset > 0 ? inset + 4 : 12)}px`;
 
         const currentMode = root.getAttribute('data-nav-mode');
         const currentSafe = root.style.getPropertyValue('--equyvo-safe-bottom').trim();

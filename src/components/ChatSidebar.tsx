@@ -1208,7 +1208,6 @@ const ChatSidebar = ({ isMobile = false }: { isMobile?: boolean }) => {
           <h2 className="flex min-w-0 flex-1 items-center gap-2 text-lg font-bold">
             <MessageCircle className="h-5 w-5 shrink-0 text-cyan-400" />
             <span className="bg-gradient-to-r from-pink-400 via-purple-500 to-cyan-400 bg-clip-text text-transparent">Chats</span>
-            <span className="hidden rounded-full bg-gradient-to-r from-pink-400 via-purple-500 to-cyan-400 bg-clip-text px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-transparent sm:inline">Equyvo</span>
           </h2>
           <ChatThemeSelector>
             <Button variant="ghost" size="icon" className="h-8 w-8" aria-label="Customize chat background" title="Chat wallpaper">

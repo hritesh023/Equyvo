@@ -76,7 +76,6 @@ function useFlowBarMeasure(
 }
 
 const Navbar = ({ user, onSignOut, onToggleSidebar }: NavbarProps) => {
-  const { t } = useI18n();
   const location = useLocation();
   const isMobile = useIsMobile();
   const isTablet = useIsTablet();
@@ -157,14 +156,14 @@ const Navbar = ({ user, onSignOut, onToggleSidebar }: NavbarProps) => {
           ref={topBarRef}
           className="mobile-top-nav-fill relative z-50 shrink-0 border-b border-border/50 bg-background"
         >
-          <div className="flex items-center justify-between gap-2 py-1.5">
+          <div className="flex items-center justify-between gap-2 py-0.5">
             {/* Logo + wordmark (single instance, links home) */}
             <Link to="/app/home" className="equyvo-tap-target flex items-center gap-2 shrink-0" aria-label="Equyvo home">
               <AppLogo className="h-6 w-6" />
               <span className="text-base font-bold italic bg-clip-text text-transparent bg-gradient-to-r from-pink-400 via-purple-500 to-cyan-400 leading-loose py-1 pr-0.5 overflow-visible" style={{ fontFamily: "'Pacifico', cursive" }}>equyvo</span>
             </Link>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-0">
               {/* Search button — opens the full-screen search overlay */}
               <Button
                 variant="ghost"
@@ -239,23 +238,9 @@ const Navbar = ({ user, onSignOut, onToggleSidebar }: NavbarProps) => {
               />
             </div>
 
-            {/* Navigation Links (Desktop) — labels appear from 2xl so the bar
-                never overflows on 1280-1535px screens (icons still navigate) */}
+            {/* Navigation lives in the left Sidebar on desktop & tablet —
+                never duplicate Home/Discover/etc. links in this header. */}
             <div className="flex items-center gap-1 sm:gap-2 md:gap-4">
-              <div className="equyvo-nav-links hidden 2xl:flex items-center gap-4">
-                {navItems.map((item) => (
-                  <Link
-                    key={item.name}
-                    to={item.path}
-                    className={`equyvo-tap-target flex items-center gap-1 rounded-md text-sm font-medium transition-colors hover:text-primary ${location.pathname === item.path ? 'text-primary' : 'text-muted-foreground'
-                      }`}
-                  >
-                    <item.icon className="h-4 w-4" />
-                    <span className="hidden 2xl:block">{t(item.name)}</span>
-                  </Link>
-                ))}
-              </div>
-
               {/* Notifications + Theme Toggle */}
               <NotificationBell />
               <ThemeToggle />
@@ -341,21 +326,20 @@ export function MobileBottomNav() {
   return (
     <div
       ref={barRef}
-      className="mobile-bottom-nav-fill fixed bottom-0 left-0 right-0 z-50 flex justify-center px-2"
+      className="mobile-bottom-nav-fill relative z-50 flex w-full shrink-0 justify-center px-2"
     >
-      <div className="floating-bottom-nav-pill mx-auto flex w-full max-w-xs items-stretch justify-around rounded-2xl border border-border/40 bg-background/70 px-1.5 py-1 shadow-2xl backdrop-blur-xl">
+      <div className="floating-bottom-nav-pill mx-auto flex w-full max-w-xs items-stretch justify-around rounded-2xl border border-border/40 bg-background/85 px-1 py-0.5 shadow-xl backdrop-blur-xl">
       {navItems.slice(0, 6).map((item) => (
         <Link
           key={item.name}
           to={item.path}
-          className={`flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-lg px-0.5 py-0.5 text-xs transition-all duration-200 hover:scale-105 touch-target mobile-nav-item ${location.pathname === item.path
-            ? 'text-primary scale-105 bg-primary/10 mobile-nav-active'
+          className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-[10px] transition-all duration-200 hover:scale-105 active:scale-95 touch-target mobile-nav-item ${location.pathname === item.path
+            ? 'text-primary bg-primary/10 mobile-nav-active'
             : 'text-muted-foreground hover:text-foreground hover:bg-accent/20 mobile-nav-inactive'
             }`}
         >
-          <item.icon className="h-3.5 w-3.5 shrink-0" />
-          <span className="max-w-full truncate text-[9px] font-medium leading-tight">{t(item.name)}</span>
-          <span className="sr-only">{t(item.name)}</span>
+          <item.icon className="h-4 w-4 shrink-0" />
+          <span className="max-w-full truncate text-[10px] font-medium leading-none">{t(item.name)}</span>
         </Link>
       ))}
       </div>

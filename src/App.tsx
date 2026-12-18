@@ -255,8 +255,6 @@ const AppContent = () => {
   // single <main> scroll container (or the window on desktop), so we remember
   // where each page was and put it back when the user returns to it.
   const mainRef = useRef<HTMLElement | null>(null);
-  const [navHidden, setNavHidden] = useState(false);
-  const lastScrollTopRef = useRef(0);
   const scrollMemoryRef = useRef<Record<string, { main: number; win: number }>>({});
   const scrollPathRef = useRef(pageCacheKey(location.pathname));
   scrollPathRef.current = pageCacheKey(location.pathname);
@@ -266,11 +264,6 @@ const AppContent = () => {
     const st = el.scrollTop;
     const k = scrollPathRef.current;
     scrollMemoryRef.current[k] = { ...(scrollMemoryRef.current[k] || { win: 0 }), main: st };
-    const delta = st - lastScrollTopRef.current;
-    if (st <= 0) setNavHidden(false);
-    else if (delta > 6) setNavHidden(true);
-    else if (delta < -6) setNavHidden(false);
-    lastScrollTopRef.current = st;
   }, []);
   useEffect(() => {
     const onWindowScroll = () => {
@@ -509,15 +502,8 @@ const AppContent = () => {
       const el = mainRef.current;
       if (el) {
         el.scrollTop = saved.main;
-        lastScrollTopRef.current = saved.main;
       }
       window.scrollTo(0, saved.win);
-      // Never restore the "hidden on scroll" state with the scroll offset:
-      // arriving on a cached page used to hide the bottom nav until the user
-      // scrolled again (Discover lost its navbar after a back-navigation).
-      // The nav is always visible on a fresh route and only hides on a real
-      // downward scroll.
-      setNavHidden(false);
     };
     restore();
     const raf = window.requestAnimationFrame(restore);
@@ -704,7 +690,7 @@ const AppContent = () => {
        and reserves the OS status-bar safe area itself, so the content
        column needs no extra padding (that would create a double gap).
        Desktop keeps the top nav + sidebar. */
-    <div className="flex flex-col overflow-hidden bg-background text-foreground h-screen h-[100svh] md:h-auto md:min-h-screen md:overflow-visible">
+    <div className={`flex flex-col overflow-hidden bg-background text-foreground ${isMobile ? 'h-screen h-[100svh]' : 'min-h-screen md:h-auto md:overflow-visible'}`}>
       {shouldShowNavbar && <Sidebar isOpen={isSidebarOpen} onToggle={toggleSidebar} />}
       
       <div className={`flex-1 flex flex-col min-h-0 transition-all duration-300 ease-in-out ${
@@ -716,7 +702,7 @@ const AppContent = () => {
             edge-fill covers curved left/right display edges. Fixed
             screen overlays (notification panel, fullscreen viewers)
             anchor themselves via .nav-top-safe/.nav-bottom-safe. */}
-        <main ref={setMainRef} className={`flex-1 w-full min-h-0 overflow-y-auto ${isMobile ? 'overscroll-contain pb-8' : ''} edge-fill`} style={{ touchAction: 'pan-y', overflowX: 'hidden' }} onTouchStart={handleMainTouchStart} onTouchMove={handleMainTouchMove} onTouchEnd={handleMainTouchEnd} onTouchCancel={handleMainTouchCancel}>
+        <main ref={setMainRef} className={`flex-1 w-full min-h-0 overflow-y-auto ${isMobile ? 'overscroll-contain' : ''} edge-fill`} style={{ touchAction: 'pan-y', overflowX: 'hidden' }} onTouchStart={handleMainTouchStart} onTouchMove={handleMainTouchMove} onTouchEnd={handleMainTouchEnd} onTouchCancel={handleMainTouchCancel}>
         {/* Page-local boundary: a failure in one route renders an inline
             recovery card (navbar/bottom nav stay usable) and resets on the
             next navigation instead of a full-app "reload" wall. */}
@@ -730,7 +716,7 @@ const AppContent = () => {
       </main>
       {/* Mobile bottom nav: last row of the unibody — in flow, never
           overlaying content. Desktop/tablet uses the top nav instead. */}
-      {shouldShowNavbar && !chatOpen && !navHidden && <MobileBottomNav />}
+      {shouldShowNavbar && !chatOpen && <MobileBottomNav />}
       <Toaster />
 
     </div>

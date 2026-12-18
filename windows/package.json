@@ -1,6 +1,6 @@
 {
   "name": "equyvo-windows",
-  "version": "1.5.9",
+  "version": "1.5.10",
   "description": "Equyvo desktop wrapper for Windows — loads the live Equyvo web app.",
   "author": "Acronous",
   "main": "main.js",

@@ -1652,7 +1652,7 @@ const ProfilePage = () => {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 px-3 sm:px-4 md:px-6 pt-2 md:pt-4 pb-10">
       {/* Profile Header */}
       <Card className="p-4 md:p-6">
         {profileLookupFailed && (

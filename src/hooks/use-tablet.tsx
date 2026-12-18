@@ -1,31 +1,32 @@
 import * as React from "react";
+import { readIsMobileViewport } from "./use-mobile";
 
-const TABLET_BREAKPOINT = 1024;
+const TABLET_MIN = 768;
+const TABLET_MAX = 1024;
+
+export function readIsTabletViewport(): boolean {
+  if (typeof window === "undefined") return false;
+  if (readIsMobileViewport()) return false;
+  const width = window.innerWidth;
+  return width >= TABLET_MIN && width < TABLET_MAX;
+}
 
 export function useIsTablet() {
-  const [isTablet, setIsTablet] = React.useState<boolean | undefined>(
-    () => {
-      if (typeof window === "undefined") return false;
-      const native = !!(window as any)?.Capacitor?.isNativePlatform?.();
-      if (native) return false;
-      const width = window.innerWidth;
-      return width >= 768 && width < TABLET_BREAKPOINT;
-    },
-  );
+  const [isTablet, setIsTablet] = React.useState<boolean>(() => readIsTabletViewport());
 
   React.useEffect(() => {
-    const native = !!(window as any)?.Capacitor?.isNativePlatform?.();
-    const mql = window.matchMedia(`(min-width: 768px) and (max-width: ${TABLET_BREAKPOINT - 1}px)`);
-    const onChange = () => {
-      if (native) { setIsTablet(false); return; }
-      const width = window.innerWidth;
-      setIsTablet(width >= 768 && width < TABLET_BREAKPOINT);
-    };
+    const onChange = () => setIsTablet(readIsTabletViewport());
+    const mql = window.matchMedia(`(min-width: ${TABLET_MIN}px) and (max-width: ${TABLET_MAX - 1}px)`);
     mql.addEventListener("change", onChange);
-    const width = window.innerWidth;
-    setIsTablet(width >= 768 && width < TABLET_BREAKPOINT);
-    return () => mql.removeEventListener("change", onChange);
+    window.addEventListener("resize", onChange);
+    window.addEventListener("orientationchange", onChange);
+    onChange();
+    return () => {
+      mql.removeEventListener("change", onChange);
+      window.removeEventListener("resize", onChange);
+      window.removeEventListener("orientationchange", onChange);
+    };
   }, []);
 
-  return !!isTablet;
+  return isTablet;
 }
