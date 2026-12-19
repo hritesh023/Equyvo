@@ -56,7 +56,7 @@
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<key>GADApplicationIdentifier</key>
-	<string>ca-app-pub-8929153950560106~1331220851</string>
+	<string>ca-app-pub-8929153950560106~5746384648</string>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>Equyvo uses the advertising identifier to show relevant sponsored cards and keep the app free. You can opt out anytime in Settings.</string>
 	<key>SKAdNetworkItems</key>

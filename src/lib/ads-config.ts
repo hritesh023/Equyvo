@@ -3,7 +3,7 @@
 // Native Advanced ads are not used: only interstitial and rewarded units.
 
 export const ADMOB_APP_ID =
-  import.meta.env.VITE_ADMOB_APP_ID || 'ca-app-pub-8929153950560106~1331220851';
+  import.meta.env.VITE_ADMOB_APP_ID || 'ca-app-pub-8929153950560106~5746384648';
 
 export const TEST_APP_ID = 'ca-app-pub-3940256099942544~3347511713';
 
@@ -17,7 +17,7 @@ export const TEST_INTERSTITIAL_AD_UNIT_ID = 'ca-app-pub-3940256099942544/1033173
  */
 export const ADMOB_INTERSTITIAL_AD_UNIT_ID =
   import.meta.env.VITE_ADMOB_INTERSTITIAL_AD_UNIT ||
-  'ca-app-pub-8929153950560106/4448338785';
+  'ca-app-pub-8929153950560106/3660790123';
 
 /**
  * Rewarded ad unit (watch-to-earn). Used by the "Watch ad to earn rewards"
@@ -26,7 +26,7 @@ export const ADMOB_INTERSTITIAL_AD_UNIT_ID =
  */
 export const ADMOB_REWARDED_AD_UNIT_ID =
   import.meta.env.VITE_ADMOB_REWARDED_AD_UNIT ||
-  'ca-app-pub-8929153950560106/8918241841';
+  'ca-app-pub-8929153950560106/3008861465';
 export const TEST_REWARDED_AD_UNIT_ID = 'ca-app-pub-3940256099942544/5224354917';
 
 /** Advertising test-device IDs (comma-separated) for real-device testing. */
