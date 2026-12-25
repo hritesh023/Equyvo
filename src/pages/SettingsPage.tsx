@@ -19,7 +19,9 @@ import {
   User,
   Mail,
   Type as TypeIcon,
-  ZoomIn
+  ZoomIn,
+  Crown,
+  Sparkles
 } from 'lucide-react';
 import { getAuthenticatedUser, signOutUser, clearViewerCaches, getStoredUser } from '@/lib/auth';
 import { showSuccess, showError } from '@/utils/toast';
@@ -27,6 +29,7 @@ import { useNavigate } from 'react-router-dom';
 import { useTheme } from '@/components/theme-provider';
 import { requestPushPermission, syncNotificationsFromServer } from '@/lib/notifications';
 import { IS_AMAZON_BUILD } from '@/lib/store-channel';
+import { EQUYVO_PLANS } from '@/lib/plans';
 import { LANGUAGES, languageLabel } from '@/lib/i18n/languages';
 import { useI18n } from '@/lib/i18n';
 import { useDisplay, FONT_MIN, FONT_MAX, ZOOM_MIN, ZOOM_MAX } from '@/lib/display';
@@ -537,6 +540,22 @@ const SettingsPage = () => {
     navigate('/app/profile');
   };
 
+  // Current plan label for the Subscription card (cached; refreshed by the
+  // pricing page and by planChanged on purchase).
+  const [currentPlanId, setCurrentPlanId] = useState<string>(() => {
+    try { return localStorage.getItem('equyvo_active_plan') || 'eq_free'; } catch { return 'eq_free'; }
+  });
+  useEffect(() => {
+    if (IS_AMAZON_BUILD) return;
+    const onPlan = (e: Event) => {
+      const p = (e as CustomEvent).detail?.plan as string | undefined;
+      if (p) setCurrentPlanId(p);
+    };
+    window.addEventListener('planChanged', onPlan);
+    return () => window.removeEventListener('planChanged', onPlan);
+  }, []);
+  const currentPlan = EQUYVO_PLANS.find((p) => p.id === currentPlanId);
+
   const { t } = useI18n();
 
   return (
@@ -732,6 +751,40 @@ const SettingsPage = () => {
 
       {/* Font size & pinch zoom (display) */}
       <DisplaySettingsCard />
+
+      {/* Subscription & plans — present on every build that has checkout
+          (web, Android/iOS, Windows). Amazon Appstore policy forbids external
+          purchase surfaces, so it is hidden only in that build. */}
+      {!IS_AMAZON_BUILD && (
+        <Card className="border-primary/30">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Crown className="h-5 w-5 text-primary" />
+              Subscription &amp; plans
+            </CardTitle>
+            <CardDescription>
+              You are on <span className="font-medium text-foreground">{currentPlan?.label || 'Free'}</span>. Upgrade for more storage, higher upload limits, analytics and creator tools.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Button
+              onClick={() => navigate('/app/pricing')}
+              className="w-full justify-start"
+            >
+              <Crown className="h-4 w-4 mr-2" />
+              {currentPlanId === 'eq_free' ? 'View plans & upgrade' : 'Manage subscription'}
+            </Button>
+            <Button
+              variant="outline"
+              onClick={() => navigate('/app/features')}
+              className="w-full justify-start"
+            >
+              <Sparkles className="h-4 w-4 mr-2" />
+              Subscription features
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       {/* Account */}
       <Card>
