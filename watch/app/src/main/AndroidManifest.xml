@@ -3,7 +3,10 @@
 
     <!-- Galaxy Watch / Wear OS interface for Equyvo. -->
     <uses-feature android:name="android.hardware.type.watch" android:required="true" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <!-- Standalone live feed: fetches public posts/thoughts/moments over HTTPS.
+         No account, location, contacts, health, camera, mic or storage access. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
     <application
         android:allowBackup="false"

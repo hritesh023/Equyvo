@@ -40,11 +40,12 @@
     </div>
 
     <h2>1. Equyvo Galaxy Watch app</h2>
-    <p>The Equyvo Galaxy Watch app is a lightweight companion interface for Samsung Galaxy Watch devices running Wear OS powered by Samsung (Galaxy Watch4 and newer). It displays quick-action shortcuts and hints (Go Live, Discover, Chats, Notifications) and explains that the full Equyvo experience runs on your paired phone.</p>
+    <p>The Equyvo Galaxy Watch app is a standalone feed browser for Samsung Galaxy Watch devices running Wear OS powered by Samsung (Galaxy Watch4 and newer). It loads the latest <strong>public</strong> Equyvo posts, thoughts and moments directly on the watch so you can glance at what is new, open an item for details, and continue in the full Equyvo app when you want the complete experience.</p>
     <ul>
-      <li><strong>No personal data is collected, stored, transmitted or shared by the watch app.</strong> The watch app has no internet permission and does not request access to your location, contacts, health data, microphone, camera, photos, files or body sensors.</li>
-      <li>The only Android permission declared by the watch app is <code>WAKE_LOCK</code>, used solely to keep the screen responsive while you interact with the watch interface.</li>
-      <li>Tapping a quick action shows a short informational message on the watch; it does not send data anywhere.</li>
+      <li><strong>No account or private data:</strong> the watch app has no sign-in and never accesses your account, chats, notifications or private content. It only reads public feed content that is already visible to everyone.</li>
+      <li><strong>Network use:</strong> the watch app connects over HTTPS to <code>equyvo.acronous.com</code> to fetch that public feed. As with any web request, our servers receive standard technical request data (such as IP address, user agent and timestamp) as described in section 2.3 below.</li>
+      <li><strong>Nothing stored on the watch:</strong> feed content is held only in memory while you view it and is not saved to watch storage.</li>
+      <li><strong>Permissions:</strong> the only permissions declared are <code>INTERNET</code> and <code>ACCESS_NETWORK_STATE</code>, used to load the public feed and detect connectivity. The watch app does not request access to your location, contacts, health data, microphone, camera, photos, files or body sensors.</li>
       <li>Uninstalling the watch app removes all of its local app data from the watch.</li>
     </ul>
     <p>Any account, content, chat, notification or payment data you use in the full Equyvo phone or web app is handled as described below.</p>
