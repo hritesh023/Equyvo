@@ -43,11 +43,11 @@ import type { User as AppUser } from './lib/auth';
 import { useIsMobile } from './hooks/use-mobile';
 import { useIsTablet } from './hooks/use-tablet';
 import { useNavMode } from './hooks/use-nav-mode';
-import { initializeAds } from './lib/admob-service';
-import { requestPushPermission } from './lib/notifications';
-import { useInterstitialAds } from './hooks/use-interstitial-ads';
 import { initBackNavigation, setGoBack, trackNavigation } from './lib/back-navigation';
 import { IS_AMAZON_BUILD } from './lib/store-channel';
+import { IS_DESKTOP_APP } from './lib/desktop';
+import { useDesktopApp } from './hooks/use-desktop-app';
+import DesktopShortcutsDialog from './components/DesktopShortcutsDialog';
 
 function extractTokenFromUrl(): string | null {
   const params = new URLSearchParams(window.location.search);
@@ -187,7 +187,14 @@ const AppContent = () => {
     IS_AMAZON_BUILD ? (getOrCreateAmazonLocalUser() as AppUser) : null
   ));
   const [isLoading, setIsLoading] = useState(!IS_AMAZON_BUILD);
-  const [isSidebarOpen, setIsSidebarOpen] = useState(true);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(() => {
+    try {
+      const saved = localStorage.getItem('equyvo_sidebar_open');
+      return saved === null ? true : saved === 'true';
+    } catch {
+      return true;
+    }
+  });
   const [chatOpen, setChatOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
@@ -195,6 +202,7 @@ const AppContent = () => {
   const isTablet = useIsTablet();
   const shellRef = useRef<HTMLDivElement | null>(null);
   useNavMode();
+  const { shortcutsOpen, setShortcutsOpen } = useDesktopApp(setIsSidebarOpen);
 
   // ── Hardware/system back wiring ────────────────────────────────────────
   // Every source navigation is mirrored into the coordinator's in-app depth:
@@ -213,33 +221,26 @@ const AppContent = () => {
     setGoBack(() => navigate(-1));
   }, [navigate]);
 
-  // Interstitial ads at natural breaks (Free tier only, never during content).
-  useInterstitialAds();
+  // Notification permission is intentionally NOT requested on first launch:
+  // Android 13+ reviewers/users expect a contextual prompt after value is
+  // visible. The Home starter card and Settings toggle request it explicitly.
 
-  // Notifications are ON by default. On the native shell, ask for the OS
-  // permission (Android 13+ POST_NOTIFICATIONS) once on the first launch so
-  // Equyvo alerts actually reach the system tray with the default channel.
-  useEffect(() => {
-    const cap = (window as any)?.Capacitor;
-    const isNative = !!(cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform());
-    if (!isNative) return;
-    try {
-      if (localStorage.getItem('equyvo_notif_permission_asked') === '1') return;
-      localStorage.setItem('equyvo_notif_permission_asked', '1');
-    } catch {
-      return;
-    }
-    void requestPushPermission();
-  }, []);
-
-  // Set sidebar initial state based on device
+  // Keep the sidebar device-appropriate; desktop remembers the user's choice.
   useEffect(() => {
     if (isTablet) {
       setIsSidebarOpen(false);
-    } else {
-      setIsSidebarOpen(true);
+      return;
     }
-  }, [isTablet]);
+    if (isMobile) return;
+    try {
+      const saved = localStorage.getItem('equyvo_sidebar_open');
+      if (saved !== null) setIsSidebarOpen(saved === 'true');
+    } catch { /* ignore */ }
+  }, [isTablet, isMobile]);
+  useEffect(() => {
+    if (isMobile || isTablet) return;
+    try { localStorage.setItem('equyvo_sidebar_open', String(isSidebarOpen)); } catch { /* ignore */ }
+  }, [isSidebarOpen, isMobile, isTablet]);
 
   // Hide the mobile bottom nav while a chat conversation is open so it can't
   // overlay the message composer.
@@ -256,6 +257,8 @@ const AppContent = () => {
   // single <main> scroll container (or the window on desktop), so we remember
   // where each page was and put it back when the user returns to it.
   const mainRef = useRef<HTMLElement | null>(null);
+  const [navHidden, setNavHidden] = useState(false);
+  const lastScrollTopRef = useRef(0);
   const scrollMemoryRef = useRef<Record<string, { main: number; win: number }>>({});
   const scrollPathRef = useRef(pageCacheKey(location.pathname));
   scrollPathRef.current = pageCacheKey(location.pathname);
@@ -265,6 +268,13 @@ const AppContent = () => {
     const st = el.scrollTop;
     const k = scrollPathRef.current;
     scrollMemoryRef.current[k] = { ...(scrollMemoryRef.current[k] || { win: 0 }), main: st };
+    // Floating-island bottom nav: hide while scrolling down, reveal on any
+    // deliberate upward scroll (previous behaviour, removed by unibody).
+    const delta = st - lastScrollTopRef.current;
+    if (st <= 8) setNavHidden(false);
+    else if (delta > 6) setNavHidden(true);
+    else if (delta < -6) setNavHidden(false);
+    lastScrollTopRef.current = st;
   }, []);
   useEffect(() => {
     const onWindowScroll = () => {
@@ -506,6 +516,10 @@ const AppContent = () => {
       }
       window.scrollTo(0, saved.win);
     };
+    // A fresh route always starts with the island visible; never restore a
+    // stuck hidden state after back/navigation.
+    lastScrollTopRef.current = saved.main;
+    setNavHidden(false);
     restore();
     const raf = window.requestAnimationFrame(restore);
     // Never leave a swipe transform behind after a route change — that is
@@ -656,8 +670,8 @@ const AppContent = () => {
       const result = await signOutUser();
       if (result.success) {
         clearStoredUser();
-        // Drop the cached plan so the next account on this device gets
-        // correct ad behaviour (never inherit someone else's Premium).
+        // Drop the cached plan so the next account on this device starts on
+        // Free (never inherit someone else's Premium).
         try {
           localStorage.removeItem('equyvo_active_plan');
         } catch { /* ignore */ }
@@ -738,7 +752,7 @@ const AppContent = () => {
        Desktop keeps the top nav + sidebar. */
     <div
       ref={shellRef}
-      className={`flex flex-col overflow-hidden bg-background text-foreground ${isMobile ? 'equyvo-app-shell' : 'min-h-screen md:h-auto md:overflow-visible'}`}
+      className={`flex flex-col overflow-hidden bg-background text-foreground ${isMobile ? 'equyvo-app-shell' : IS_DESKTOP_APP ? 'equyvo-desktop-shell' : 'min-h-screen md:h-auto md:overflow-visible'}`}
     >
       {shouldShowNavbar && <Sidebar isOpen={isSidebarOpen} onToggle={toggleSidebar} />}
       
@@ -751,7 +765,7 @@ const AppContent = () => {
             edge-fill covers curved left/right display edges. Fixed
             screen overlays (notification panel, fullscreen viewers)
             anchor themselves via .nav-top-safe/.nav-bottom-safe. */}
-        <main ref={setMainRef} className={`flex-1 w-full min-h-0 overflow-y-auto ${isMobile ? 'overscroll-contain' : ''} edge-fill`} style={{ touchAction: 'pan-y', overflowX: 'hidden' }} onTouchStart={handleMainTouchStart} onTouchMove={handleMainTouchMove} onTouchEnd={handleMainTouchEnd} onTouchCancel={handleMainTouchCancel}>
+        <main ref={setMainRef} className={`flex-1 w-full min-h-0 overflow-y-auto ${isMobile ? 'overscroll-contain pb-[calc(var(--equyvo-bar-bottom)+0.75rem)]' : ''} edge-fill`} style={{ touchAction: 'pan-y', overflowX: 'hidden' }} onTouchStart={handleMainTouchStart} onTouchMove={handleMainTouchMove} onTouchEnd={handleMainTouchEnd} onTouchCancel={handleMainTouchCancel}>
         {/* Page-local boundary: a failure in one route renders an inline
             recovery card (navbar/bottom nav stay usable) and resets on the
             next navigation instead of a full-app "reload" wall. */}
@@ -763,10 +777,12 @@ const AppContent = () => {
          </div>
         </ErrorBoundary>
       </main>
-      {/* Mobile bottom nav: last row of the unibody — in flow, never
-          overlaying content. Desktop/tablet uses the top nav instead. */}
-      {shouldShowNavbar && !chatOpen && <MobileBottomNav />}
+      {/* Mobile bottom nav: floating island over the content (translucent,
+          content passes behind it) that auto-hides on downward scroll.
+          The <main> bottom padding keeps the last content reachable. */}
+      {shouldShowNavbar && <MobileBottomNav hidden={chatOpen || navHidden} />}
       <Toaster />
+      <DesktopShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
 
     </div>
   </div>
@@ -815,9 +831,7 @@ const App = () => {
     })();
     return () => { cancelled = true; };
   }, []);
-  // Initialize Mobile Ads SDK once (no-op on web; real fill on native shell).
   React.useEffect(() => {
-    initializeAds();
     initBackNavigation();
   }, []);
 

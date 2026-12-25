@@ -2010,12 +2010,12 @@ const GB = 1024 * 1024 * 1024;
 // recordings): the FILE-SIZE/LENGTH gates scale with the plan, storage
 // quota stays the primary limit. Upgrades buy storage + even bigger caps.
 const PLAN_CATALOG = {
-  eq_free:        { id: 'eq_free',        label: 'Free',        priceInr: 0,    storageBytes: 0,         maxUploadMB: 150,  maxVideoSec: 0,   monthlyUploads: 0,    quality: 'auto-low',  ads: true },
-  eq_plus:        { id: 'eq_plus',        label: 'Plus',        priceInr: 79,   storageBytes: 10 * GB,   maxUploadMB: 300,  maxVideoSec: 0,  monthlyUploads: 500,  quality: 'auto-good', ads: 'light' },
-  eq_premium:     { id: 'eq_premium',     label: 'Premium',     priceInr: 149,  storageBytes: 30 * GB,   maxUploadMB: 750,  maxVideoSec: 0,  monthlyUploads: 2000, quality: 'auto-best', ads: false },
-  eq_creator:     { id: 'eq_creator',     label: 'Creator',     priceInr: 499,  storageBytes: 150 * GB,  maxUploadMB: 1500, maxVideoSec: 0,  monthlyUploads: 5000, quality: 'auto-best', ads: false, creator: true, superchat: true, liveMoments: true },
-  eq_creator_pro: { id: 'eq_creator_pro', label: 'Creator Pro', priceInr: 1499, storageBytes: 500 * GB,  maxUploadMB: 3072, maxVideoSec: 0, monthlyUploads: 20000, quality: 'original', ads: false, creator: true, verified: true, superchat: true, liveMoments: true },
-  eq_business:    { id: 'eq_business',    label: 'Business',    priceInr: null, storageBytes: 1024 * GB, maxUploadMB: 6144, maxVideoSec: 0, monthlyUploads: 50000, quality: 'original', ads: false, creator: true, business: true, superchat: true, liveMoments: true },
+  eq_free:        { id: 'eq_free',        label: 'Free',        priceInr: 0,    storageBytes: 0,         maxUploadMB: 150,  maxVideoSec: 0,   monthlyUploads: 0,    quality: 'auto-low' },
+  eq_plus:        { id: 'eq_plus',        label: 'Plus',        priceInr: 79,   storageBytes: 10 * GB,   maxUploadMB: 300,  maxVideoSec: 0,  monthlyUploads: 500,  quality: 'auto-good' },
+  eq_premium:     { id: 'eq_premium',     label: 'Premium',     priceInr: 149,  storageBytes: 30 * GB,   maxUploadMB: 750,  maxVideoSec: 0,  monthlyUploads: 2000, quality: 'auto-best' },
+  eq_creator:     { id: 'eq_creator',     label: 'Creator',     priceInr: 499,  storageBytes: 150 * GB,  maxUploadMB: 1500, maxVideoSec: 0,  monthlyUploads: 5000, quality: 'auto-best', creator: true, superchat: true, liveMoments: true },
+  eq_creator_pro: { id: 'eq_creator_pro', label: 'Creator Pro', priceInr: 1499, storageBytes: 500 * GB,  maxUploadMB: 3072, maxVideoSec: 0, monthlyUploads: 20000, quality: 'original', creator: true, verified: true, superchat: true, liveMoments: true },
+  eq_business:    { id: 'eq_business',    label: 'Business',    priceInr: null, storageBytes: 1024 * GB, maxUploadMB: 6144, maxVideoSec: 0, monthlyUploads: 50000, quality: 'original', creator: true, business: true, superchat: true, liveMoments: true },
 };
 const DEFAULT_PLAN_ID = 'eq_free';
 const PLAN_IDS = new Set(Object.keys(PLAN_CATALOG));
@@ -2043,8 +2043,6 @@ function planEntitlements(planId) {
   return {
     planId,
     planLabel: p.label,
-    adFree: p.ads === false,
-    adLight: p.ads === 'light',
     storageBytes: p.storageBytes,
     maxUploadMB: p.maxUploadMB,
     maxVideoSec: p.maxVideoSec,
@@ -2062,7 +2060,6 @@ function planEntitlements(planId) {
     teamCollab: ['eq_creator_pro','eq_business'].includes(planId),
     brandTools: ['eq_creator_pro','eq_business'].includes(planId),
     businessProfile: business,
-    adsManager: business,
     prioritySupport: ['eq_creator_pro','eq_business'].includes(planId),
   };
 }
@@ -3066,15 +3063,6 @@ function planQuota(planId) {
   return PLAN_CATALOG[planId] || PLAN_CATALOG[DEFAULT_PLAN_ID];
 }
 
-async function getRewardedUploadBoost(env, userId) {
-  try {
-    const raw = await env.EQUYVO_KV.get('rewarded:uploadBoost:' + String(userId || ''));
-    if (!raw) return 0;
-    const v = parseInt(raw, 10);
-    return Number.isFinite(v) && v > 0 ? v : 0;
-  } catch { return 0; }
-}
-
 function bearerFrom(request) {
   const auth = request.headers.get('Authorization') || '';
   return auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
@@ -3085,7 +3073,7 @@ function bearerFrom(request) {
 // but its own subscription status only resolves CENTRAL Acronous JWTs.
 // Equyvo's session tokens are opaque KV keys ΓÇö central can never decode
 // them, so a real payment used to stay invisible to plan resolution,
-// storage quotas and ad gating. A successful verify therefore records the
+// storage quotas and plan entitlements. A successful verify therefore records the
 // grant HERE (reusing the PLAN_CACHE shape resolvePlan already reads) so a
 // paid tier activates instantly, on every device, with no app restart.
 const GRANT_TTL_SEC = 45 * 86400; // mirror central's subscription TTL
@@ -3422,7 +3410,7 @@ async function serveR2(request, env, key, cors, method) {
     ...SECURITY_HEADERS,
   };
   if (head.etag) baseHeaders['ETag'] = head.etag;
-  // NOTE: intentionally never advertise Content-Encoding on our responses.
+  // NOTE: intentionally never emit Content-Encoding on our responses.
 
   if (method === 'HEAD' && !isLegacyGzip) {
     return new Response(null, { status: 200, headers: { ...baseHeaders, 'Content-Length': String(head.size) } });
@@ -4509,7 +4497,7 @@ export const onRequest = async (context) => {
         id: p.id, label: p.label, priceInr: p.priceInr,
         storageGB: Math.round(p.storageBytes / GB),
         maxUploadMB: p.maxUploadMB, maxVideoSec: p.maxVideoSec,
-        monthlyUploads: p.monthlyUploads, ads: p.ads,
+        monthlyUploads: p.monthlyUploads,
         creator: !!p.creator, business: !!p.business,
         superchat: !!p.superchat, liveMoments: !!p.liveMoments,
       }));
@@ -4586,7 +4574,7 @@ export const onRequest = async (context) => {
         });
         const data = await upstream.json().catch(() => ({ error: 'Bad billing response.' }));
         // Verified purchase ΓåÆ record the grant LOCALLY so the paid tier is
-        // visible to plan resolution / quotas / ad-gating right away and on
+        // visible to plan resolution / quotas / entitlements right away and on
         // every device ΓÇö never gated on central's own JWT recognition.
         if (upstream.ok && path === '/api/verify-payment' && data && data.ok) {
           try {
@@ -4678,13 +4666,7 @@ export const onRequest = async (context) => {
       const denied = actorResponse(actor, env, cors);
       if (denied) return denied;
       const { planId, source } = await resolvePlan(env, actor, bearerFrom(request));
-      const quota = { ...planQuota(planId) };
-      try {
-        if (planId === 'eq_free') {
-          const boost = await getRewardedUploadBoost(env, actor.id);
-          if (boost && boost > quota.maxUploadMB) quota.maxUploadMB = boost;
-        }
-      } catch { /* ignore */ }
+      const quota = planQuota(planId);
       const usage = await getUsage(env, actor.id);
       const ai = await getAiCredits(env, actor.id, aiCreditsForPlan(planId));
       return json({ data: {
@@ -4823,24 +4805,6 @@ export const onRequest = async (context) => {
       } catch {
         return json({ error: 'Samsung purchase verification failed. Please try again.' }, 502, cors);
       }
-    }
-
-    // REWARDED UPLOAD BOOST: watch one ad -> 500MB upload limit for 24h (free plan).
-    if (path === '/api/rewards/upload-boost' && method === 'POST') {
-      const actor = await getActor(request, env);
-      const denied = actorResponse(actor, env, cors);
-      if (denied) return denied;
-      try {
-        await env.EQUYVO_KV.put('rewarded:uploadBoost:' + String(actor.id), '500', { expirationTtl: 86400 });
-      } catch { /* ignore */ }
-      return json({ data: { active: true, maxUploadMB: 500, expiresInSeconds: 86400 }, error: null }, 200, cors);
-    }
-    if (path === '/api/rewards/upload-boost' && method === 'GET') {
-      const actor = await getActor(request, env);
-      const denied = actorResponse(actor, env, cors);
-      if (denied) return denied;
-      const boost = await getRewardedUploadBoost(env, actor.id);
-      return json({ data: { active: boost > 0, maxUploadMB: boost || 0 }, error: null }, 200, cors);
     }
 
     // AI credits: consume monthly credits (Premium/Creator/Creator Pro).
@@ -6818,13 +6782,7 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
       if (!env.EQUYVO_R2) return json({ error: 'Media warehouse not configured' }, 503, cors);
       const bearer = bearerFrom(request);
       const { planId } = await resolvePlan(env, actor, bearer);
-      const quota = { ...planQuota(planId) };
-      try {
-        if (planId === 'eq_free') {
-          const boost = await getRewardedUploadBoost(env, actor.id);
-          if (boost && boost > quota.maxUploadMB) quota.maxUploadMB = boost;
-        }
-      } catch { /* ignore */ }
+      const quota = planQuota(planId);
       const rl = await rateLimit(kv, 'upload', actor.id, rateLimitFor(planId, 'upload'));
       if (!rl.ok) return json({ error: 'Too many requests', retryAfter: 60 }, 429, cors);
       let payload = {};
@@ -6847,8 +6805,8 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
       if (quota.storageBytes > 0 && usage.bytes + declaredBytes > quota.storageBytes) {
         return json({ error: `Storage quota exceeded for ${quota.label} (${Math.round(quota.storageBytes / GB)}GB). Delete media or upgrade.`, code: 'QUOTA_STORAGE', planId, usage }, 402, cors);
       }
-      // Free users have no monthly upload-count cap — only per-file size (150MB,
-      // or 500MB for 24h after watching a rewarded ad) and total storage.
+      // Free users have no monthly upload-count cap — only per-file size
+      // (150MB) and total storage.
       if (planId !== 'eq_free' && usage.monthUploads >= quota.monthlyUploads) {
         return json({ error: `Monthly upload limit reached for ${quota.label}. Upgrades reset limits.`, code: 'QUOTA_MONTHLY', planId }, 402, cors);
       }
@@ -6991,13 +6949,7 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
         return json({ error: 'Upload size verification failed. Retry the upload.', code: 'UPLOAD_SIZE_MISMATCH' }, 400, cors);
       }
       const { planId: livePlan } = await resolvePlan(env, actor, bearerFrom(request));
-      const quota = { ...planQuota(livePlan) };
-      try {
-        if (livePlan === 'eq_free') {
-          const boost = await getRewardedUploadBoost(env, actor.id);
-          if (boost && boost > quota.maxUploadMB) quota.maxUploadMB = boost;
-        }
-      } catch { /* ignore */ }
+      const quota = planQuota(livePlan);
       const envCapMB = parseInt(env.MAX_UPLOAD_MB, 10) || quota.maxUploadMB;
       const maxBytes = Math.min(quota.maxUploadMB, envCapMB) * 1024 * 1024;
       if (totalBytes > maxBytes) {
@@ -7143,13 +7095,7 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
       if (denied) return denied;
       const bearer = bearerFrom(request);
       const { planId } = await resolvePlan(env, actor, bearer);
-      const quota = { ...planQuota(planId) };
-      try {
-        if (planId === 'eq_free') {
-          const boost = await getRewardedUploadBoost(env, actor.id);
-          if (boost && boost > quota.maxUploadMB) quota.maxUploadMB = boost;
-        }
-      } catch { /* ignore */ }
+      const quota = planQuota(planId);
       const rl = await rateLimit(kv, 'upload', actor.id, rateLimitFor(planId, 'upload'));
       if (!rl.ok) return json({ error: 'Too many requests', retryAfter: 60 }, 429, cors);
 
@@ -7703,15 +7649,6 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
       clean.updatedAt = new Date().toISOString();
       await kv.put(KEYS.BIZ(actor.id), JSON.stringify(clean));
       return json({ data: clean, error: null }, 200, cors);
-    }
-
-    // ---- ADS (V4 stub): free users are ad-eligible; paid users opt out ----
-    if (path === '/api/ads/eligibility' && method === 'GET') {
-      const actor = await getActor(request, env);
-      const planId = actor ? (await resolvePlan(env, actor, bearerFrom(request))).planId : DEFAULT_PLAN_ID;
-      const quota = planQuota(planId);
-      const ads = quota.ads === true ? 'ads' : quota.ads === 'light' ? 'ad-light' : 'ad-free';
-      return json({ data: { planId, ads, showAds: ads !== 'ad-free' }, error: null }, 200, cors);
     }
 
     // ---- BILLING STATUS (same-origin) ----
@@ -9463,34 +9400,6 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
         await kv.put('brandcollabs:' + actor.id, JSON.stringify(items.slice(0, 100)));
         return json({ data: rec, error: null }, 201, cors);
       }
-      // Business Ads Manager campaigns
-      if (path === '/api/ads/campaigns' && method === 'GET') {
-        const actor = await getActor(request, env);
-        const denied = actorResponse(actor, env, cors);
-        if (denied) return denied;
-        const { planId } = await resolvePlan(env, actor, bearerFrom(request));
-        const ent = planEntitlements(planId);
-        if (!ent.adsManager) return json({ error: 'Business plan required', code: 'UPGRADE_BUSINESS', planId }, 402, cors);
-        const raw = await kv.get('adscampaigns:' + actor.id);
-        const items = raw ? JSON.parse(raw) : [];
-        return json({ data: items, error: null }, 200, cors);
-      }
-      if (path === '/api/ads/campaigns' && method === 'POST') {
-        const actor = await getActor(request, env);
-        const denied = actorResponse(actor, env, cors);
-        if (denied) return denied;
-        const { planId } = await resolvePlan(env, actor, bearerFrom(request));
-        const ent = planEntitlements(planId);
-        if (!ent.adsManager) return json({ error: 'Business plan required', code: 'UPGRADE_BUSINESS', planId }, 402, cors);
-        const body = await readJson(request);
-        const clean = sanitizeBody(body);
-        const rec = { id: generateId(), userId: actor.id, name: String(clean.name || 'Campaign').slice(0, 120), budgetInr: Math.max(0, Math.floor(Number(clean.budgetInr || 0))), status: 'draft', createdAt: new Date().toISOString() };
-        const raw = await kv.get('adscampaigns:' + actor.id);
-        const items = raw ? JSON.parse(raw) : [];
-        items.unshift(rec);
-        await kv.put('adscampaigns:' + actor.id, JSON.stringify(items.slice(0, 100)));
-        return json({ data: rec, error: null }, 201, cors);
-      }
       // AI tools
       if (path === '/api/ai/caption' && method === 'POST') {
         const actor = await getActor(request, env);
@@ -9672,34 +9581,6 @@ const adultish = /nudity|porn|xxx|sexual\s*act|explicit\s*sexual|erotica|hentai|
         const items = raw ? JSON.parse(raw) : [];
         items.unshift(rec);
         await kv.put('brandcollabs:' + actor.id, JSON.stringify(items.slice(0, 100)));
-        return json({ data: rec, error: null }, 201, cors);
-      }
-      // Business Ads Manager campaigns
-      if (path === '/api/ads/campaigns' && method === 'GET') {
-        const actor = await getActor(request, env);
-        const denied = actorResponse(actor, env, cors);
-        if (denied) return denied;
-        const { planId } = await resolvePlan(env, actor, bearerFrom(request));
-        const ent = planEntitlements(planId);
-        if (!ent.adsManager) return json({ error: 'Business plan required', code: 'UPGRADE_BUSINESS', planId }, 402, cors);
-        const raw = await kv.get('adscampaigns:' + actor.id);
-        const items = raw ? JSON.parse(raw) : [];
-        return json({ data: items, error: null }, 200, cors);
-      }
-      if (path === '/api/ads/campaigns' && method === 'POST') {
-        const actor = await getActor(request, env);
-        const denied = actorResponse(actor, env, cors);
-        if (denied) return denied;
-        const { planId } = await resolvePlan(env, actor, bearerFrom(request));
-        const ent = planEntitlements(planId);
-        if (!ent.adsManager) return json({ error: 'Business plan required', code: 'UPGRADE_BUSINESS', planId }, 402, cors);
-        const body = await readJson(request);
-        const clean = sanitizeBody(body);
-        const rec = { id: generateId(), userId: actor.id, name: String(clean.name || 'Campaign').slice(0, 120), budgetInr: Math.max(0, Math.floor(Number(clean.budgetInr || 0))), status: 'draft', createdAt: new Date().toISOString() };
-        const raw = await kv.get('adscampaigns:' + actor.id);
-        const items = raw ? JSON.parse(raw) : [];
-        items.unshift(rec);
-        await kv.put('adscampaigns:' + actor.id, JSON.stringify(items.slice(0, 100)));
         return json({ data: rec, error: null }, 201, cors);
       }
       // AI tools

@@ -406,7 +406,7 @@ export function normalizeContentItem<T = Record<string, unknown>>(item: T): T {
   return next as unknown as T;
 }
 
-/** Normalise a list, preserving nulls/ads/other non-content entries. */
+/** Normalise a list, preserving nulls/placeholders/other non-content entries. */
 export function normalizeContentList<T = Record<string, unknown>>(items: unknown): T[] {
   if (!Array.isArray(items)) return [];
   return items.map((item) => normalizeContentItem(item as T));

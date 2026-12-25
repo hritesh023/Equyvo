@@ -4,9 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { toast } from 'sonner';
-import { Crown, Lock, Sparkles, Users, Key, Store, Megaphone, BarChart3, Wand2, Gift } from 'lucide-react';
-import { isNativePlatform, prepareRewardedAd, showRewardedAd } from '@/lib/admob-service';
-import { getAuthToken, getToken } from '@/lib/auth';
+import { Crown, Lock, Sparkles, Users, Key, Store, BarChart3, Wand2 } from 'lucide-react';
 
 const API = '/api';
 
@@ -37,46 +35,6 @@ const SubscriptionFeaturesPage: React.FC = () => {
   const [tab, setTab] = useState('analytics');
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(false);
-  const [rewardBusy, setRewardBusy] = useState(false);
-  useEffect(() => {
-    if (isNativePlatform() && (ent?.planId === 'eq_free' || !ent?.planId)) {
-      void prepareRewardedAd();
-    }
-  }, [ent?.planId]);
-  const handleWatchAdRewarded = async () => {
-    if (rewardBusy) return;
-    setRewardBusy(true);
-    try {
-      if (!isNativePlatform()) {
-        toast.error('Real rewarded ads are available in the Equyvo Android app. No reward was granted.');
-        return;
-      }
-      const token = (await getAuthToken().catch(() => null)) || getToken();
-      if (!token) {
-        toast.error('Sign in to earn the 500MB upload boost. No ad was shown.');
-        return;
-      }
-      const earned = await showRewardedAd();
-      if (!earned) {
-        toast.error('The real ad was not completed or is temporarily unavailable. No reward granted.');
-        return;
-      }
-      const r = await fetch('/api/rewards/upload-boost', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      });
-      const body = await r.json().catch(() => null);
-      if (!r.ok || Number(body?.data?.maxUploadMB || 0) < 500) {
-        throw new Error(body?.error || 'The upload boost could not be activated.');
-      }
-      window.dispatchEvent(new CustomEvent('rewardedUploadBoostChanged', { detail: body.data }));
-      toast.success('500MB upload limit unlocked for 24 hours!');
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not unlock reward. Please try again.');
-    } finally {
-      setRewardBusy(false);
-    }
-  };
 
   const tabs = [
     { id: 'analytics', label: 'Analytics', icon: BarChart3, ok: !!ent?.analytics || !!ent?.businessProfile },
@@ -85,7 +43,6 @@ const SubscriptionFeaturesPage: React.FC = () => {
     { id: 'api', label: 'API Access', icon: Key, ok: !!ent?.apiAccess },
     { id: 'team', label: 'Team', icon: Users, ok: !!ent?.teamCollab },
     { id: 'brand', label: 'Brand Tools', icon: Sparkles, ok: !!ent?.brandTools },
-    { id: 'ads', label: 'Ads Manager', icon: Megaphone, ok: !!ent?.adsManager },
   ];
 
   useEffect(() => {
@@ -104,8 +61,6 @@ const SubscriptionFeaturesPage: React.FC = () => {
           setData(await api('/marketplace'));
         } else if (tab === 'brand') {
           setData(await api('/brand/collabs'));
-        } else if (tab === 'ads') {
-          setData(await api('/ads/campaigns'));
         }
       } catch (e: any) {
         toast.error(e?.message || 'Failed to load');
@@ -124,19 +79,6 @@ const SubscriptionFeaturesPage: React.FC = () => {
         <h1 className="text-2xl font-bold">Subscription features</h1>
         <span className="text-xs text-muted-foreground ml-2">{ent?.planLabel || ent?.planId}</span>
       </div>
-      {(ent?.planId === 'eq_free' || !ent?.planId) && (
-        <Card className="mb-4 border-pink-500/40 bg-pink-500/5">
-          <CardContent className="py-4 flex flex-col sm:flex-row items-center justify-between gap-3">
-            <div className="flex items-center gap-2 text-sm">
-              <Gift className="h-4 w-4 text-pink-500" />
-              <span>Watch one real ad in the Equyvo Android app to unlock 500MB uploads for 24 hours (free plan).</span>
-            </div>
-            <Button size="sm" onClick={() => void handleWatchAdRewarded()} disabled={rewardBusy}>
-              {rewardBusy ? 'Watching…' : 'Watch ad to earn 500MB'}
-            </Button>
-          </CardContent>
-        </Card>
-      )}
       {usage?.aiCredits && (
         <Card className="mb-4">
           <CardContent className="py-3 flex items-center justify-between text-sm">
@@ -239,24 +181,6 @@ const SubscriptionFeaturesPage: React.FC = () => {
                   <Input name="brand" placeholder="Brand name" required className="flex-1" />
                   <Input name="campaign" placeholder="Campaign" className="flex-1" />
                   <Button type="submit">Add</Button>
-                </form>
-                <pre className="text-xs bg-muted p-3 rounded max-h-60 overflow-auto">{JSON.stringify(data, null, 2)}</pre>
-              </CardContent></Card>
-            )}
-            {tab === 'ads' && (
-              <Card><CardHeader><CardTitle>Ads Manager</CardTitle></CardHeader><CardContent className="space-y-3">
-                <form onSubmit={async (e) => {
-                  e.preventDefault();
-                  const fd = new FormData(e.currentTarget);
-                  try {
-                    await api('/ads/campaigns', { method: 'POST', body: JSON.stringify({ name: fd.get('name'), budgetInr: Number(fd.get('budget')) }) });
-                    toast.success('Campaign created'); e.currentTarget.reset();
-                    setData(await api('/ads/campaigns'));
-                  } catch (err: any) { toast.error(err.message); }
-                }} className="flex flex-wrap gap-2">
-                  <Input name="name" placeholder="Campaign name" required className="flex-1" />
-                  <Input name="budget" type="number" placeholder="Budget ₹" required className="w-28" />
-                  <Button type="submit">Create</Button>
                 </form>
                 <pre className="text-xs bg-muted p-3 rounded max-h-60 overflow-auto">{JSON.stringify(data, null, 2)}</pre>
               </CardContent></Card>

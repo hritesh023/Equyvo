@@ -2,7 +2,7 @@ import React, { useState, useEffect, useCallback, useRef, useLayoutEffect } from
 import { useI18n } from '@/lib/i18n';
 import { Link, useLocation } from 'react-router-dom';
 import { useNavigate } from 'react-router-dom';
-import { Home, PlusCircle, MessageSquare, User, LogOut, Settings, Globe, Camera, Search, Menu } from 'lucide-react';
+import { Home, PlusCircle, MessageSquare, User, LogOut, Settings, Globe, Camera, Search, PanelLeft } from 'lucide-react';
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -41,15 +41,13 @@ interface NavbarProps {
 }
 
 /**
- * Unibody bar measurement.
+ * Bar measurement.
  *
- * The mobile shell is ONE BODY: [top bar] [content] [bottom nav] in normal
- * flow inside a 100dvh flex column — no fixed overlay bands, so no element
- * can ever be cut off behind the header (the bug that hit every page).
- *
- * Each in-flow bar publishes its exact rendered height to a CSS variable so
- * fixed screen overlays (notification panel, chat shells, moment slides…)
- * can anchor precisely to the content column on every device.
+ * The top bar is in normal flow. The bottom navigation is a floating island
+ * fixed over the content (App.tsx auto-hides/reveals it from the main scroll
+ * position and gives <main> bottom clearance). Each bar publishes its exact
+ * rendered height to a CSS variable so fixed screen overlays (notification
+ * panel, chat shells, moment slides…) can anchor precisely on every device.
  */
 function useFlowBarMeasure(
   ref: React.RefObject<HTMLElement | null>,
@@ -209,16 +207,16 @@ const Navbar = ({ user, onSignOut, onToggleSidebar }: NavbarProps) => {
           <div className="mx-auto flex w-full max-w-screen-2xl items-center justify-between px-2 py-2 sm:px-3 md:px-4 md:py-3">
             {/* Logo (+ in-flow tablet navigation button so it never overlaps content) */}
             <div className="flex items-center gap-1 sm:gap-2">
-              {isTablet && onToggleSidebar && (
+              {!isMobile && onToggleSidebar && (
                 <Button
                   variant="ghost"
                   size="icon"
                   onClick={onToggleSidebar}
-                  aria-label="Toggle navigation menu"
-                  title="Navigation"
+                  aria-label="Toggle navigation sidebar"
+                  title="Toggle sidebar (Ctrl+B)"
                   className="equyvo-tap-target shrink-0"
                 >
-                  <Menu className="h-5 w-5" />
+                  <PanelLeft className="h-5 w-5" />
                 </Button>
               )}
               <Link to="/" className="equyvo-tap-target flex items-center gap-1 sm:gap-2">
@@ -305,20 +303,22 @@ const Navbar = ({ user, onSignOut, onToggleSidebar }: NavbarProps) => {
 };
 
 /**
- * Mobile Bottom Navigation — IN FLOW at the bottom of the unibody shell
- * (rendered by App.tsx after <main>). Its safe-area padding keeps it clear
- * of the gesture bar, and it can never overlay page content because it
- * occupies its own row below the scrollable column.
- * Rendered on every page — including search/tag browse — so the app
- * navigation (Home, Discover, Create, Moments…) is always reachable.
+ * Mobile Bottom Navigation — floating island.
+ *
+ * Fixed over the scrolling content with a translucent, blurred pill so feed
+ * content visibly passes behind it. App.tsx drives `hidden` from the main
+ * scroll direction (hide on scroll down, reveal on scroll up / at top / on
+ * route change) and while a chat conversation is open. The outer wrapper is
+ * pointer-transparent so only the pill itself intercepts touches.
  */
-export function MobileBottomNav() {
+export function MobileBottomNav({ hidden = false }: { hidden?: boolean } = {}) {
   const { t } = useI18n();
   const location = useLocation();
   const isMobile = useIsMobile();
   const barRef = useRef<HTMLDivElement>(null);
 
-  // Publish the exact bottom-nav height (--equyvo-bar-bottom).
+  // Publish the exact bottom-nav height (--equyvo-bar-bottom) even while the
+  // island is translated away, so overlays keep their anchors stable.
   useFlowBarMeasure(barRef, '--equyvo-bar-bottom');
 
   if (!isMobile) return null;
@@ -326,16 +326,19 @@ export function MobileBottomNav() {
   return (
     <div
       ref={barRef}
-      className="mobile-bottom-nav-fill relative z-50 flex w-full shrink-0 justify-center px-2"
+      aria-hidden={hidden || undefined}
+      className={`mobile-bottom-nav-fill fixed bottom-0 left-0 right-0 z-[70] flex justify-center px-3 transition-all duration-300 ease-out pointer-events-none ${hidden ? 'translate-y-[135%] opacity-0' : 'translate-y-0 opacity-100'}`}
+      style={{ transitionProperty: 'transform, opacity' }}
     >
-      <div className="floating-bottom-nav-pill mx-auto flex w-full max-w-xs items-stretch justify-around rounded-2xl border border-border/40 bg-background/85 px-1 py-0.5 shadow-xl backdrop-blur-xl">
+      <div className="floating-bottom-nav-pill pointer-events-auto mx-auto flex w-full max-w-sm items-stretch justify-around rounded-full border border-white/15 bg-background/60 px-1.5 py-1 shadow-2xl shadow-black/25 backdrop-blur-2xl backdrop-saturate-150 [touch-action:manipulation]">
       {navItems.slice(0, 6).map((item) => (
         <Link
           key={item.name}
           to={item.path}
-          className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-lg px-0.5 py-1 text-[10px] transition-all duration-200 hover:scale-105 active:scale-95 touch-target mobile-nav-item ${location.pathname === item.path
-            ? 'text-primary bg-primary/10 mobile-nav-active'
-            : 'text-muted-foreground hover:text-foreground hover:bg-accent/20 mobile-nav-inactive'
+          tabIndex={hidden ? -1 : undefined}
+          className={`flex min-w-0 flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-1 text-[10px] transition-all duration-200 hover:scale-105 active:scale-95 touch-target mobile-nav-item ${location.pathname === item.path
+            ? 'text-primary bg-primary/15 mobile-nav-active'
+            : 'text-foreground/75 hover:text-foreground hover:bg-white/10 mobile-nav-inactive'
             }`}
         >
           <item.icon className="h-4 w-4 shrink-0" />

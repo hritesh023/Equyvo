@@ -1,6 +1,6 @@
 {
   "name": "equyvo-windows",
-  "version": "1.5.12",
+  "version": "1.6.0",
   "description": "Equyvo desktop wrapper for Windows — loads the live Equyvo web app.",
   "author": "Acronous",
   "main": "main.js",
@@ -23,9 +23,18 @@
       "icon.ico"
     ],
     "win": {
-      "target": [{ "target": "msi", "arch": ["x64"] }],
+      "target": [
+        {
+          "target": "msi",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
       "icon": "icon.ico",
-      "signingHashAlgorithms": ["sha256"]
+      "signingHashAlgorithms": [
+        "sha256"
+      ]
     },
     "msi": {
       "oneClick": false,
@@ -33,7 +42,9 @@
       "artifactName": "Equyvo-Setup-${version}.msi",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "additionalLightArgs": ["-sval"]
+      "additionalLightArgs": [
+        "-sval"
+      ]
     },
     "appx": {
       "applicationId": "Acronous.Equyvo",
@@ -42,7 +53,9 @@
       "publisherDisplayName": "Acronous",
       "displayName": "Equyvo",
       "showNameOnTiles": true,
-      "languages": ["en-US"],
+      "languages": [
+        "en-US"
+      ],
       "backgroundColor": "#0a0a0f"
     },
     "portable": {

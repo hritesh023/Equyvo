@@ -1036,9 +1036,6 @@ export const api = {
       body: JSON.stringify(data),
     }),
 
-  adsEligibility: () =>
-    request<{ data: { planId: string; ads: string; showAds: boolean }; error: null }>('/ads/eligibility'),
-
   // ---- Comments (persistent per-media discussions) ----
   // Tapping a media's comment button lists that media's comments via
   // getComments; posting, replying, liking, sharing, pinning (owner) and the

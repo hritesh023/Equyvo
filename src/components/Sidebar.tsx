@@ -1,10 +1,11 @@
 import React from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { Home, Compass, PlusCircle, Video, MessageSquare, User, Settings, Globe, Camera, Crown } from 'lucide-react';
+import { Home, Compass, PlusCircle, Video, MessageSquare, User, Settings, Globe, Camera, Crown, Keyboard } from 'lucide-react';
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useIsTablet } from "@/hooks/use-tablet";
 import { useI18n } from '@/lib/i18n';
 import { IS_AMAZON_BUILD } from '@/lib/store-channel';
+import { IS_DESKTOP_APP, requestDesktopShortcuts } from '@/lib/desktop';
 
 const navItems = [
   { name: 'nav.home', icon: Home, path: '/app/home' },
@@ -40,7 +41,7 @@ const Sidebar = ({ isOpen, onToggle }: SidebarProps) => {
         isOpen ? 'translate-x-0' : '-translate-x-full'
       }`}>
         {/* Navigation Items */}
-        <nav className="flex-1 p-4 space-y-2 pt-6">
+        <nav className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2 pt-6">
           {navItems.map((item) => {
             const isActive = location.pathname === item.path;
             return (
@@ -65,6 +66,21 @@ const Sidebar = ({ isOpen, onToggle }: SidebarProps) => {
             );
           })}
         </nav>
+
+        {IS_DESKTOP_APP && (
+          <div className="border-t border-border/50 p-3">
+            <button
+              type="button"
+              onClick={requestDesktopShortcuts}
+              title="Keyboard shortcuts (F1)"
+              className="flex w-full items-center gap-3 rounded-lg px-4 py-2.5 text-sm text-muted-foreground transition-colors hover:bg-accent/20 hover:text-foreground"
+            >
+              <Keyboard className="h-4 w-4 shrink-0" />
+              <span className="font-medium">Keyboard shortcuts</span>
+              <kbd className="ml-auto rounded border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[10px]">F1</kbd>
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Overlay for when sidebar is open */}

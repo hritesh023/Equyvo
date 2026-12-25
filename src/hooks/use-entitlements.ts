@@ -5,8 +5,6 @@ const PLAN_KEY = 'equyvo_active_plan';
 export interface Entitlements {
   planId: string;
   planLabel?: string;
-  adFree?: boolean;
-  adLight?: boolean;
   storageBytes?: number;
   maxUploadMB?: number;
   maxVideoSec?: number;
@@ -24,7 +22,6 @@ export interface Entitlements {
   teamCollab?: boolean;
   brandTools?: boolean;
   businessProfile?: boolean;
-  adsManager?: boolean;
   prioritySupport?: boolean;
 }
 

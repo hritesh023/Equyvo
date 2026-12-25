@@ -192,18 +192,19 @@ export function sendSystemNotification(title: string, body: string): void {
       void (async () => {
         try {
           const { LocalNotifications } = await import('@capacitor/local-notifications');
-          let perm = await LocalNotifications.checkPermissions();
-          if (perm.display !== 'granted') {
-            perm = await LocalNotifications.requestPermissions();
-          }
+          // Never prompt from a background notification path: permission is
+          // requested only from explicit user actions (Settings / starter card).
+          const perm = await LocalNotifications.checkPermissions();
           if (perm.display !== 'granted') return;
+          // No `schedule.at`: omitting it fires immediately and avoids the
+          // exact-alarm permission flow (SCHEDULE_EXACT_ALARM is removed from
+          // the merged manifest for store-policy compliance).
           await LocalNotifications.schedule({
             notifications: [
               {
                 title,
                 body,
                 id: Date.now() % 2147483647,
-                schedule: { at: new Date(Date.now() + 50) },
                 actionTypeId: '',
                 extra: null,
               },

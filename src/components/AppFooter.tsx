@@ -91,10 +91,10 @@ const AppFooter: React.FC = () => {
             </h3>
             <ul className="space-y-2">
               <li>
-                <a href="https://acronous.com/privacy" className="text-sm text-foreground/80 transition-colors hover:text-primary">Privacy Policy</a>
+                <a href="/privacy/" className="text-sm text-foreground/80 transition-colors hover:text-primary">Privacy Policy</a>
               </li>
               <li>
-                <a href="https://acronous.com/terms" className="text-sm text-foreground/80 transition-colors hover:text-primary">Terms of Service</a>
+                <a href="/terms/" className="text-sm text-foreground/80 transition-colors hover:text-primary">Terms of Service</a>
               </li>
               <li>
                 <a href="https://acronous.com/contact" className="text-sm text-foreground/80 transition-colors hover:text-primary">Contact &amp; Support</a>
@@ -106,8 +106,8 @@ const AppFooter: React.FC = () => {
         <div className="mt-8 flex w-full flex-col gap-2 border-t border-border/40 pt-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <span className="truncate">© {year} Equyvo. All rights reserved.</span>
           <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <a href="https://acronous.com/privacy" className="hover:text-primary">Privacy</a>
-            <a href="https://acronous.com/terms" className="hover:text-primary">Terms</a>
+            <a href="/privacy/" className="hover:text-primary">Privacy</a>
+            <a href="/terms/" className="hover:text-primary">Terms</a>
             <a href="https://acronous.com/contact" className="hover:text-primary">Contact</a>
             <a href="mailto:enterprise@acronous.com" className="hover:text-primary">enterprise@acronous.com</a>
           </span>

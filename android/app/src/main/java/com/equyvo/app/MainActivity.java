@@ -155,7 +155,7 @@ public class MainActivity extends BridgeActivity {
                         ws.setJavaScriptEnabled(true);
                         ws.setDomStorageEnabled(true);
                         ws.setDatabaseEnabled(true);
-                        ws.setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_ALWAYS_ALLOW);
+                        ws.setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
                         // Keep the WebView's own InputConnection (captureInput=false) so the
                         // system keyboard keeps its suggestion strip / autocorrect /
                         // spell-check / autofill. Mark the view important for autofill.

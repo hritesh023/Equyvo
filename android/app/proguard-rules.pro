@@ -7,7 +7,7 @@
 # Console obfuscation/size metrics away from "1% obfuscated".
 # ─────────────────────────────────────────────────────────────────────────────
 
-# Annotation metadata the Capacitor / AdMob / Cordova runtimes reflect on.
+# Annotation metadata the Capacitor / Cordova runtimes reflect on.
 -keepattributes RuntimeVisibleAnnotations,RuntimeVisibleParameterAnnotations,RuntimeVisibleTypeAnnotations,AnnotationDefault,Signature,InnerClasses,EnclosingMethod,Exceptions,Deprecated
 
 # Real line numbers on release crash traces (uploaded Play traces stay debuggable).
@@ -24,12 +24,6 @@
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
 }
-
-# ── AdMob + UMP (user messaging) ────────────────────────────────────────────
-# The SDK ships its own R8 rules; these guard the reflection-heavy surfaces.
--keep class com.google.android.gms.ads.** { public protected *; }
--keep class com.google.android.ump.** { public protected *; }
--keep class com.getcapacitor.community.admob.** { *; }
 
 # ── Noise silencing (optional/condo dependencies referenced reflectively) ───
 -dontwarn javax.annotation.**

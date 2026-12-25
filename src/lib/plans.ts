@@ -24,23 +24,20 @@ export const EQUYVO_PLANS: PlanDef[] = [
     'Communities, messaging and Discover',
     'Basic creator tools',
     'Unlimited uploads',
-    '150 MB maximum upload (500 MB after watching a rewarded ad)',
+    '150 MB maximum upload',
     'Basic profile customization',
-    'Ad-supported experience',
   ] },
   { id: 'eq_plus', label: 'Plus', priceInr: 79, tagline: 'Enhanced User', storageGB: 10, maxUploadMB: 300, maxVideoSec: 1800, monthlyUploads: 500, features: [
     '10 GB storage',
     '300 MB maximum upload',
     'Enhanced profile customization',
     'Better privacy controls',
-    'Reduced advertising',
     'Higher media limits',
     'One username change every 30 days',
   ] },
   { id: 'eq_premium', label: 'Premium', priceInr: 149, tagline: 'Power User', popular: true, storageGB: 30, maxUploadMB: 750, maxVideoSec: 3600, monthlyUploads: 2000, features: [
     '30 GB storage',
     '750 MB maximum upload',
-    'Ad-free experience',
     'Higher-quality media uploads',
     'Advanced profile and privacy options',
     'Advanced personal analytics',
@@ -60,7 +57,6 @@ export const EQUYVO_PLANS: PlanDef[] = [
     'SuperChat from audience in comment sections (15% platform fee)',
     'Live Moments in portrait mode',
     '15% Equyvo platform fee, subject to payment and store charges',
-    'Ad-free experience',
   ] },
   { id: 'eq_creator_pro', label: 'Creator Pro', priceInr: 1499, tagline: 'Professional Creator', storageGB: 500, maxUploadMB: 3072, maxVideoSec: 14400, monthlyUploads: 20000, features: [
     '500 GB storage',
@@ -75,7 +71,6 @@ export const EQUYVO_PLANS: PlanDef[] = [
     'Live Moments in portrait mode',
     'Priority support',
     'Verification eligibility subject to identity/business verification',
-    'Ad-free experience',
   ] },
 ];
 

@@ -290,7 +290,7 @@ const ThoughtsPage = memo(() => {
     };
   }, [fetchTrending]);
 
-  // Feed rows now contain only real organic content — no ad slots.
+  // Feed rows contain only real organic content.
   const thoughtRows = useMemo(
     () => thoughts.map((value) => ({
       kind: 'content' as const,

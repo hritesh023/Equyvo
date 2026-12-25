@@ -251,7 +251,7 @@ export async function buyPlan(plan: string, email?: string): Promise<{ ok: boole
         : 'Payment received, but activation could not be confirmed. Please contact support if your plan stays inactive.'
     );
   }
-  // Persist instantly so ads/quotas update without reload, and notify the
+  // Persist instantly so quotas update without reload, and notify the
   // whole app (PricingPage also writes equyvo_active_plan + planChanged).
   // Runs inline — a returned-but-never-invoked `async () => …` thunk used to
   // skip this whole block AND make buyPlan resolve to a function instead of

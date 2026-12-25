@@ -1,9 +1,9 @@
 // ── Store channel ───────────────────────────────────────────────────────────
 // The Amazon Appstore build is compiled with VITE_STORE_CHANNEL=amazon.
 //
-// Amazon's Monetization and Advertising policy forbids making digital content
-// available for purchase (or directing users to any external payment method)
-// without Amazon In-App Purchasing. That build therefore ships with NO
+// Amazon Appstore policy forbids making digital content available for
+// purchase (or directing users to any external payment method) without
+// Amazon In-App Purchasing. That build therefore ships with NO
 // purchase surface at all: no checkout, no prices with a buy action and no
 // links to the website's payment pages. Every other build (web, Google Play,
 // Windows, direct APK) keeps the normal Razorpay flow.

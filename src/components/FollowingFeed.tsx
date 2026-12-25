@@ -99,7 +99,7 @@ const FollowingFeed: React.FC<FollowingFeedProps> = ({
     [posts, followingSet],
   );
 
-  // Feed rows now contain only real organic content — no ad slots.
+  // Feed rows contain only real organic content.
   const feedRows = useMemo(
     () => followingPosts.map((value) => ({
       kind: 'content' as const,

@@ -4,7 +4,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { ThumbsUp, MessageCircle, Share2, Plus, MoreHorizontal, Bookmark, X, Sparkles, Users } from 'lucide-react';
+import { ThumbsUp, MessageCircle, Share2, Plus, MoreHorizontal, Bookmark, X, Sparkles, Users, Bell, Compass, PenLine } from 'lucide-react';
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import ChatSidebar from '@/components/ChatSidebar';
 import StoryViewer from '@/components/StoryViewer';
@@ -37,6 +37,60 @@ import InAppShareSheet from '@/components/InAppShareSheet';
 import { brainFeedSuggest, brainLearn } from '@/lib/brain';
 import { sendHumanEval, evalVote, evalLike } from '@/lib/human-eval';
 import { useBackOverlay } from '@/lib/back-navigation';
+import { requestPushPermission } from '@/lib/notifications';
+
+/**
+ * First-run starter card for the (currently quiet) feed. Store reviewers and
+ * closed-test testers land here with an empty social graph; give them three
+ * concrete, working next actions instead of a dead "No posts" screen.
+ */
+const StarterWelcomeCard: React.FC<{ variant: 'foryou' | 'following' }> = ({ variant }) => {
+  const navigate = useNavigate();
+  const [notifBusy, setNotifBusy] = useState(false);
+  const enableNotifications = async () => {
+    if (notifBusy) return;
+    setNotifBusy(true);
+    try {
+      const granted = await requestPushPermission();
+      try { localStorage.setItem('equyvo_notif_permission_asked', '1'); } catch { /* ignore */ }
+      if (granted) showSuccess('Notifications on — you will get follow, live and new-upload alerts.');
+      else showError('Notifications are off. You can enable them anytime in Settings.');
+    } finally {
+      setNotifBusy(false);
+    }
+  };
+  return (
+    <Card className="mx-auto w-full max-w-md border-primary/30 bg-gradient-to-b from-primary/10 to-transparent">
+      <CardHeader className="pb-2 text-center">
+        <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-primary/15">
+          <Sparkles className="h-6 w-6 text-primary" />
+        </div>
+        <CardTitle className="text-lg">
+          {variant === 'following' ? 'Your following feed is quiet for now' : 'Welcome to Equyvo'}
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4 text-center">
+        <p className="text-sm text-muted-foreground">
+          {variant === 'following'
+            ? 'Follow people in Discover, or share the first post yourself — it will appear here for your followers.'
+            : 'Your feed fills up as people post. Start it yourself, explore what others are sharing, and turn on alerts so you never miss a reply.'}
+        </p>
+        <div className="grid gap-2">
+          <Button className="w-full" onClick={() => navigate('/app/create')}>
+            <PenLine className="mr-2 h-4 w-4" /> Create your first post
+          </Button>
+          <Button variant="outline" className="w-full" onClick={() => navigate('/app/discover')}>
+            <Compass className="mr-2 h-4 w-4" /> Explore Discover
+          </Button>
+          <Button variant="ghost" className="w-full" onClick={() => void enableNotifications()} disabled={notifBusy}>
+            <Bell className="mr-2 h-4 w-4" /> {notifBusy ? 'Turning on…' : 'Turn on notifications'}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+};
+
 const HomePage = () => {
   const navigate = useNavigate();
   const isMobile = useIsMobile();
@@ -1186,8 +1240,8 @@ const HomePage = () => {
                 <p className="ml-4 text-muted-foreground">Loading posts...</p>
               </div>
             ) : enhancedPosts.length === 0 ? (
-              <div className="text-center py-12">
-                <p className="text-muted-foreground">No posts available yet</p>
+              <div className="py-8">
+                <StarterWelcomeCard variant="foryou" />
               </div>
             ) : (
               <ForYouFeed
@@ -1221,8 +1275,8 @@ const HomePage = () => {
                 <p className="ml-4 text-muted-foreground">Loading posts...</p>
               </div>
             ) : enhancedPosts.length === 0 ? (
-              <div className="text-center py-12">
-                <p className="text-muted-foreground">No posts from people you follow</p>
+              <div className="py-8">
+                <StarterWelcomeCard variant="following" />
               </div>
             ) : (
               <FollowingFeed

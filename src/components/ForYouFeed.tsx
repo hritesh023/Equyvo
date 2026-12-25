@@ -102,7 +102,7 @@ const ForYouFeed: React.FC<ForYouFeedProps> = ({
   const [showEditModal, setShowEditModal] = useState(false);
   const [editingPost, setEditingPost] = useState<Post | null>(null);
 
-  // Feed rows now contain only real organic content — no ad slots.
+  // Feed rows contain only real organic content.
   const feedRows = useMemo(
     () => recommendedPosts.map((value) => ({
       kind: 'content' as const,

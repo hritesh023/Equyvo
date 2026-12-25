@@ -15,7 +15,6 @@
 | Image/video | Contabo image-service (`image-service.acronous.com`) | rembg + Pillow + ffmpeg. |
 | Auth | AWS Cognito (pool `eu-north-1_z141VJjsi`) | JWT verified server-side via `/api` actor resolution. Existing sessions preserved. |
 | Billing | Acronous central billing (`api.acronous.com`) | Server-side entitlement checks; Razorpay. |
-| Ads | AdMob (native) + AdSense (web) | Plan-aware. |
 
 ### Verified endpoints (live, 2026-11-08)
 - `GET https://equyvo.acronous.com/api/health` → `{"status":"ok","kv":"up","r2":"bound","version":"1.2.83",...}`
@@ -105,9 +104,9 @@ Cloudflare R2 (media)  ← direct-to-R2 from client via presigned URLs
 - Trending score = `engagement_24h / (hours_since_first_use + 2)^1.5` (time-decay), computed by scheduled job every 15 min, cached in Redis.
 - Discovery endpoint returns top-N trending + personalized (follow graph + interest profile).
 
-### 3.7 Subscriptions / ads (already implemented, keep)
+### 3.7 Subscriptions (already implemented, keep)
 - Server-side entitlements via Acronous billing. No client trust.
-- AdMob/AdSense plan-aware (free shows ads, paid ad-free/reduced). Already in app.
+- Plan-aware storage, upload and creator-tool quotas are enforced in Pages Functions.
 
 ## 4. Cost model (transparent assumptions)
 
@@ -121,9 +120,8 @@ Assumptions: Cloudflare Paid $5/mo base; R2 $0.015/GB-mo storage, $0.36/million 
 | 1,000,000 | 50 TB | ~$750 | $100–$200 | +$200+ (managed PG) | ~$1,050–$1,150 | ~₹94,500–₹103,500 |
 
 **Revenue break-even (conservative):**
-- Subscription conversion 2% of MAU × avg ₹149/mo → at 10k MAU ≈ ₹29,800/mo. Covers infra (~₹1,440) with large margin.
-- Ad revenue: assume $2 CPM, 5 impressions/user/day → 10k MAU × 150 impressions/mo = 1.5M impressions/mo → ~$3,000/mo. Even 1% of that covers infra.
-- Minimum conversion to cover 10k-MAU infra (~$16/mo ≈ ₹1,440): only ~10 paid subscribers at ₹149, or ~0.1% conversion. Very achievable.
+- Subscription conversion 2% of MAU × avg ₹234/mo → at 10k MAU ≈ ₹46,800 gross/mo. Covers infra with a large margin.
+- Minimum conversion to cover 10k-MAU infra (~$16/mo ≈ ₹1,440): only ~7 paid subscribers at the blended ARPPU, or under 0.1% of MAU.
 - AI inference cost per request on Contabo ≈ $0 marginal (sunk VPS) until CPU saturation; budget a separate AI compute env only when measured P95 latency > 8s or CPU > 80% sustained.
 
 **Cost attribution:** social features dominate R2 storage + KV reads; AI dominates Contabo CPU. Track separately via usage ledger.

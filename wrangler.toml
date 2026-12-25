@@ -45,7 +45,7 @@ database_id = "881ed3c0-6e4e-4ab8-b271-44222187d43c"
 #   AMAZON_RVS_SECRET=...  # Amazon Appstore RVS shared secret (In-App Items)
 #   AMAZON_RVS_SANDBOX=true # only while testing receipts from App Tester
 [vars]
-APP_VERSION = "1.5.12"
+APP_VERSION = "1.6.0"
 BILLING_BASE_URL = "https://api.acronous.com"
 # Reject unverified X-User-Id writes: callers must present a valid Cognito or
 # central Acronous JWT. Prevents account spoofing ("bad authentication" caused

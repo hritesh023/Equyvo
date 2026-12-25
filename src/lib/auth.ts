@@ -97,7 +97,7 @@ export function clearToken(): void {
  * Remove every cache that belongs to the signed-in viewer (saved items, watch
  * history, reactions, local follow/chat caches, notifications). Prevents the
  * next account on the same device from inheriting another person's data.
- * Device settings (theme, language, ad/notification preferences) are kept.
+ * Device settings (theme, language, notification preferences) are kept.
  */
 export function clearViewerCaches(): void {
   if (typeof localStorage === 'undefined') return;

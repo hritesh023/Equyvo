@@ -1361,7 +1361,7 @@ async function handleRequest(request: Request, env: Env, ctx?: { waitUntil(p: Pr
         id: p.id, label: p.label, priceInr: p.priceInr,
         storageGB: Math.round(p.storageBytes / GB),
         maxUploadMB: p.maxUploadMB, maxVideoSec: p.maxVideoSec,
-        monthlyUploads: p.monthlyUploads, ads: p.ads,
+        monthlyUploads: p.monthlyUploads,
         creator: !!p.creator, business: !!p.business,
       }));
       return respond({ data: { plans, platformFeeBps: PLATFORM_FEE_BPS }, error: null });

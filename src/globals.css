@@ -1505,16 +1505,17 @@ html.cap-native {
      Phones, foldables (folded + unfolded), tablets, landscape, portrait,
      desktop and external monitors: bars span the full dynamic viewport
      incl. left/right cutout insets; inner content stays centered + readable.
-     The mobile bottom nav lives IN FLOW as the last row of the unibody shell
-     (never over the page content) and reserves the bottom system-bar inset. */
+     The mobile bottom nav is a FLOATING ISLAND fixed over the content
+     (auto-hides on scroll down; <main> reserves bottom clearance) and
+     reserves the bottom system-bar inset. */
   .mobile-bottom-nav-fill {
     width: 100%;
     max-width: 100%;
     margin: 0;
     padding-top: 0.25rem;
     padding-bottom: max(0px, var(--equyvo-safe-bottom));
-    padding-left: max(0px, var(--equyvo-safe-left));
-    padding-right: max(0px, var(--equyvo-safe-right));
+    padding-left: max(0.75rem, var(--equyvo-safe-left));
+    padding-right: max(0.75rem, var(--equyvo-safe-right));
     box-sizing: border-box;
     touch-action: none;
     -webkit-user-select: none;
@@ -1818,4 +1819,74 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 button[aria-label="Open settings"] {
   min-height: 48px;
   min-width: 48px;
+}
+
+/* ---------------------------------------------------------------------------
+   Equyvo for Windows (Electron) desktop polish.
+   The web/mobile shell hides scrollbars and blocks text selection for content
+   protection; the desktop app opts out of both and uses the full viewport as
+   a fixed application frame with an internal scrolling content column.
+   --------------------------------------------------------------------------- */
+html.equyvo-desktop body {
+  overflow: hidden;
+}
+
+html.equyvo-desktop * {
+  -webkit-user-select: text;
+  user-select: text;
+  scrollbar-width: thin;
+  scrollbar-color: hsl(var(--muted-foreground) / 0.35) transparent;
+}
+
+html.equyvo-desktop *::-webkit-scrollbar {
+  display: block;
+  width: 10px;
+  height: 10px;
+}
+
+html.equyvo-desktop *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+html.equyvo-desktop *::-webkit-scrollbar-thumb {
+  background-color: hsl(var(--muted-foreground) / 0.32);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+
+html.equyvo-desktop *::-webkit-scrollbar-thumb:hover {
+  background-color: hsl(var(--muted-foreground) / 0.55);
+}
+
+html.equyvo-desktop :focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+}
+
+html.equyvo-desktop ::selection {
+  background: hsl(var(--primary) / 0.28);
+}
+
+.equyvo-desktop-shell {
+  height: 100vh;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.equyvo-desktop-shell > div {
+  min-height: 0;
+}
+
+.equyvo-desktop-shell main {
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
+/* Keep the desktop sidebar from covering content when it is open. */
+@media (min-width: 1024px) {
+  .equyvo-desktop-shell .sidebar-desktop-offset {
+    margin-left: 16rem;
+  }
 }

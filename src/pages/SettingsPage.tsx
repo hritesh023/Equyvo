@@ -18,7 +18,6 @@ import {
   Trash2,
   User,
   Mail,
-  Megaphone,
   Type as TypeIcon,
   ZoomIn
 } from 'lucide-react';
@@ -303,9 +302,6 @@ const SettingsPage = () => {
   const [compactView, setCompactView] = useState(() => {
     return localStorage.getItem('compactView') === 'true';
   });
-  const [personalizedAds, setPersonalizedAds] = useState(() => {
-    return localStorage.getItem('equyvo_ads_personalized') !== 'false';
-  });
 
   useEffect(() => {
     const getCurrentUser = async () => {
@@ -464,10 +460,6 @@ const SettingsPage = () => {
     } catch { /* ignore */ }
   }, [compactView]);
 
-  useEffect(() => {
-    localStorage.setItem('equyvo_ads_personalized', personalizedAds.toString());
-  }, [personalizedAds]);
-
   // One-time cleanup of the legacy per-page key this screen used to write.
   // It is no longer read anywhere, so a stale 'dark' value can't override
   // the app-wide choice anymore.
@@ -503,7 +495,15 @@ const SettingsPage = () => {
         }
         if (userId) {
           const { error } = await api.deleteUserData(userId);
-          if (error) console.error('Failed to delete user data:', error);
+          if (error) {
+            // Never claim deletion (or sign out) when the server rejected it:
+            // reviewers test this flow and a false success is a policy risk.
+            showError(error || 'Failed to delete account. Please try again.');
+            return;
+          }
+        } else {
+          showError('Could not identify your account for deletion. Please sign in again and retry.');
+          return;
         }
         // Clear all local data (account-scoped caches).
         clearViewerCaches();
@@ -535,10 +535,6 @@ const SettingsPage = () => {
   const handleViewProfile = () => {
     showSuccess('Opening your profile…');
     navigate('/app/profile');
-  };
-
-  const handleSeePlans = () => {
-    navigate('/app/pricing');
   };
 
   const { t } = useI18n();
@@ -737,57 +733,6 @@ const SettingsPage = () => {
       {/* Font size & pinch zoom (display) */}
       <DisplaySettingsCard />
 
-      {/* Ads & Privacy — not shown in the Amazon build. */}
-      {!IS_AMAZON_BUILD && (
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Megaphone className="h-5 w-5" />
-            Ads & Privacy
-          </CardTitle>
-          <CardDescription>
-            Equyvo shows only quiet sponsored cards in feeds — never before or
-            in the middle of a video. Here is your control.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <Label>Personalized ads</Label>
-              <p className="text-sm text-muted-foreground">
-                More relevant sponsored cards. Off = generic ads only.
-              </p>
-            </div>
-            <Switch
-              checked={personalizedAds}
-              onCheckedChange={(next) => {
-                setPersonalizedAds(next);
-                applyToggle('equyvo_ads_personalized', next, 'Personalized sponsored cards on.', 'Generic sponsored cards only.');
-              }}
-            />
-          </div>
-
-          {!IS_AMAZON_BUILD && (
-            <>
-              <Separator />
-
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <Label>Go ad-free</Label>
-                  <p className="text-sm text-muted-foreground">
-                    Premium and Creator plans remove all sponsored cards.
-                  </p>
-                </div>
-                <Button variant="outline" size="sm" onClick={handleSeePlans}>
-                  See plans
-                </Button>
-              </div>
-            </>
-          )}
-        </CardContent>
-      </Card>
-      )}
-
       {/* Account */}
       <Card>
         <CardHeader>
@@ -831,8 +776,8 @@ const SettingsPage = () => {
           <CardDescription>Policies and ways to reach us</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
-          <a href="https://acronous.com/privacy" target="_blank" rel="noopener noreferrer" className="block text-sm text-foreground/85 underline-offset-4 hover:underline">Privacy Policy</a>
-          <a href="https://acronous.com/terms" target="_blank" rel="noopener noreferrer" className="block text-sm text-foreground/85 underline-offset-4 hover:underline">Terms of Service</a>
+          <a href="/privacy/" className="block text-sm text-foreground/85 underline-offset-4 hover:underline">Privacy Policy</a>
+          <a href="/terms/" className="block text-sm text-foreground/85 underline-offset-4 hover:underline">Terms of Service</a>
           <a href="https://acronous.com/contact" target="_blank" rel="noopener noreferrer" className="block text-sm text-foreground/85 underline-offset-4 hover:underline">Contact &amp; Support</a>
           <a href="mailto:enterprise@acronous.com" className="block text-sm text-foreground/85 underline-offset-4 hover:underline">enterprise@acronous.com</a>
         </CardContent>

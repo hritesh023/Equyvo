@@ -9,7 +9,6 @@ import { Label } from '@/components/ui/label';
 import { EQUYVO_PLANS, formatINR } from '@/lib/plans';
 import { priceForCountry, CURRENCY_DISCLAIMER, getUserCountry } from '@/lib/currency';
 import { buyPlan, claimBilling, getBillingStatus } from '@/lib/billing';
-import { isNativePlatform, prepareRewardedAd, showRewardedAd } from '@/lib/admob-service';
 import { getAuthToken, getToken, getStoredUser } from '@/lib/auth';
 import { toast } from 'sonner';
 
@@ -100,59 +99,14 @@ const PricingPage: React.FC = () => {
 
   const chooseFree = () => {
     // Catalog id is eq_free (see worker/src/kv.ts PLAN_CATALOG). The old
-    // 'free' value matched nothing server-side, so the ad-gate/quotas
-    // disagreed with the UI after choosing Free.
+    // 'free' value matched nothing server-side, so quotas disagreed with the
+    // UI after choosing Free.
     setActivePlan('eq_free');
     try {
       localStorage.setItem(PLAN_KEY, 'eq_free');
     } catch { /* ignore */ }
     window.dispatchEvent(new CustomEvent('planChanged', { detail: { plan: 'eq_free' } }));
     toast.success('You are on the Free plan.');
-  };
-
-  const [rewardBusy, setRewardBusy] = useState(false);
-  useEffect(() => {
-    // Start the real native request before the tap. Repeated plan updates share
-    // one in-flight load inside the ad service.
-    if (isNativePlatform() && (activePlan === 'eq_free' || !activePlan)) {
-      void prepareRewardedAd();
-    }
-  }, [activePlan]);
-  const handleWatchAdRewarded = async () => {
-    if (rewardBusy) return;
-    setRewardBusy(true);
-    try {
-      if (!isNativePlatform()) {
-        toast.error('Real rewarded ads are available in the Equyvo Android app. No reward was granted.');
-        return;
-      }
-      // Do not make a signed-out viewer watch an ad whose server-side boost
-      // would then fail. Require the account before opening the ad.
-      const token = (await getAuthToken().catch(() => null)) || getToken();
-      if (!token) {
-        toast.error('Sign in to earn the 500MB upload boost. No ad was shown.');
-        return;
-      }
-      const earned = await showRewardedAd();
-      if (!earned) {
-        toast.error('The real ad was not completed or is temporarily unavailable. No reward granted.');
-        return;
-      }
-      const r = await fetch('/api/rewards/upload-boost', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
-      });
-      const body = await r.json().catch(() => null);
-      if (!r.ok || Number(body?.data?.maxUploadMB || 0) < 500) {
-        throw new Error(body?.error || 'The upload boost could not be activated.');
-      }
-      window.dispatchEvent(new CustomEvent('rewardedUploadBoostChanged', { detail: body.data }));
-      toast.success('500MB upload limit unlocked for 24 hours!');
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Could not unlock reward. Please try again.');
-    } finally {
-      setRewardBusy(false);
-    }
   };
 
   // ── Guest checkout (the "tap a plan → straight to Razorpay" flow) ──────
@@ -165,8 +119,8 @@ const PricingPage: React.FC = () => {
   const applyPurchase = (v: VerifyResult) => {
     const plan = v.plan || payPlan || '';
     if (plan) setActivePlan(plan);
-    // Persist instantly + notify the ad gate so sponsored slots and the
-    // banner vanish the moment a paid tier activates (no app restart).
+    // Persist instantly + notify so every paid feature unlocks immediately
+    // (no app restart).
     try {
       localStorage.setItem(PLAN_KEY, plan);
     } catch { /* ignore */ }
@@ -174,7 +128,7 @@ const PricingPage: React.FC = () => {
     if (v.guest && !v.claimed) {
       toast.success('Payment verified. It activates when you sign in with your payment email.');
     } else {
-      toast.success('Payment verified. Your plan is active. Ads are off.');
+      toast.success('Payment verified. Your plan is active.');
     }
     if (v.nameGrant && v.nameGrant.granted > 0) {
       toast.success(`+${v.nameGrant.granted} profile name changes added (${v.nameGrant.remaining} available).`);
@@ -364,28 +318,13 @@ const PricingPage: React.FC = () => {
             <ul className="mt-4 space-y-2 text-sm text-muted-foreground flex-1">
               <li className="flex gap-2"><Check className="h-4 w-4 text-pink-500 shrink-0 mt-0.5" />Business and brand profiles</li>
               <li className="flex gap-2"><Check className="h-4 w-4 text-pink-500 shrink-0 mt-0.5" />Business analytics</li>
-              <li className="flex gap-2"><Check className="h-4 w-4 text-pink-500 shrink-0 mt-0.5" />Equyvo Ads Manager</li>
               <li className="flex gap-2"><Check className="h-4 w-4 text-pink-500 shrink-0 mt-0.5" />Multiple team members and administrators</li>
-              <li className="flex gap-2"><Check className="h-4 w-4 text-pink-500 shrink-0 mt-0.5" />Campaign and promotion tools</li>
               <li className="flex gap-2"><Check className="h-4 w-4 text-pink-500 shrink-0 mt-0.5" />Custom storage and upload allowances</li>
               <li className="flex gap-2"><Check className="h-4 w-4 text-pink-500 shrink-0 mt-0.5" />API and business integrations</li>
               <li className="flex gap-2"><Check className="h-4 w-4 text-pink-500 shrink-0 mt-0.5" />Dedicated support options</li>
-              <li className="flex gap-2"><Check className="h-4 w-4 text-pink-500 shrink-0 mt-0.5" />Ad-free experience</li>
             </ul>
             <div className="mt-5"><a href="mailto:enterprise@acronous.com?subject=Equyvo%20Business" className="block"><Button variant="outline" className="w-full">Contact us</Button></a></div>
           </div>
-        </div>
-      )}
-      {!loading && (activePlan === 'eq_free' || !activePlan) && (
-        <div className="mt-6 rounded-2xl border border-pink-500/40 bg-pink-500/5 p-6 text-center">
-          <h3 className="font-bold text-lg">Watch ad to earn rewards</h3>
-          <p className="text-sm text-muted-foreground mt-1">
-            Free plan upload limit is 150MB. Watch one real ad in the Equyvo Android app to unlock 500MB uploads for 24 hours.
-          </p>
-          <Button className="mt-4" onClick={() => void handleWatchAdRewarded()} disabled={rewardBusy}>
-            {rewardBusy ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-            {rewardBusy ? 'Watching…' : 'Watch ad to earn 500MB for 24h'}
-          </Button>
         </div>
       )}
       <p className="text-center text-xs text-muted-foreground mt-8">UPI · Cards · Netbanking · Wallets · International cards — via Razorpay. Cancel anytime; plan stays till month-end.</p>
@@ -398,7 +337,7 @@ const PricingPage: React.FC = () => {
           <DialogHeader>
             <DialogTitle>Where should we send your plan?</DialogTitle>
             <DialogDescription>
-              No account needed to pay. Your plan activates on this email — sign in with it later and everything (ads off, quotas, badges) links automatically.
+              No account needed to pay. Your plan activates on this email — sign in with it later and everything (quotas, badges, creator tools) links automatically.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">

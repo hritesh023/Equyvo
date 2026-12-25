@@ -78,6 +78,20 @@ const SearchSuggest: React.FC<SearchSuggestProps> = ({
   const [visibleHeight, setVisibleHeight] = useState(() => typeof window === 'undefined' ? 0 : window.innerHeight);
   
   const inputRef = useRef<HTMLInputElement>(null);
+
+  // Windows desktop shortcut (Ctrl+K) asks the search box to take focus.
+  useEffect(() => {
+    const focusSearch = () => {
+      const el = inputRef.current;
+      if (!el) return;
+      setIsOpen(true);
+      el.focus();
+      el.select();
+    };
+    window.addEventListener('equyvo:focus-search', focusSearch);
+    return () => window.removeEventListener('equyvo:focus-search', focusSearch);
+  }, []);
+
   const longPressTimerRef = useRef<number | null>(null);
   const longPressedRef = useRef(false);
   const lastTouchAtRef = useRef(0);

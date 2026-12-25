@@ -671,7 +671,6 @@ const CreatePage = () => {
     };
   }, []);  // Plan caps for pre-publish validation (size / length) + upgrade hints.
   const [planCaps, setPlanCaps] = useState<{ planLabel: string; maxUploadMB: number; maxVideoSec: number } | null>(null);
-  const [uploadBoostMB, setUploadBoostMB] = useState<number>(0);
   const { entitlements: planEntitlements } = useEntitlements();
   const [livePortrait, setLivePortrait] = useState(false);
   const openScheduleModal = () => {
@@ -1577,33 +1576,6 @@ const CreatePage = () => {
     return () => { alive = false; };
   }, []);
 
-  // Rewarded upload boost (500MB for 24h after a completed real ad).
-  useEffect(() => {
-    let alive = true;
-    const applyBoost = (boost: { active?: boolean; maxUploadMB?: number } | null | undefined) => {
-      const mb = Number(boost?.maxUploadMB || 0);
-      setUploadBoostMB(boost?.active && mb > 0 ? mb : 0);
-    };
-    const onBoostChanged = (event: Event) => {
-      if (alive) applyBoost((event as CustomEvent).detail);
-    };
-    window.addEventListener('rewardedUploadBoostChanged', onBoostChanged);
-    (async () => {
-      try {
-        const token = ((): string | null => { try { return localStorage.getItem('equyvo_cognito_token'); } catch { return null; } })();
-        const r = await fetch('/api/rewards/upload-boost', { method: 'GET', headers: token ? { Authorization: 'Bearer ' + token } : {} });
-        if (!r.ok) return;
-        const j = await r.json();
-        if (alive) applyBoost(j?.data);
-      } catch { /* ignore */ }
-    })();
-    return () => {
-      alive = false;
-      window.removeEventListener('rewardedUploadBoostChanged', onBoostChanged);
-    };
-  }, []);
-
-
   // Persist scheduled/drafts across sessions (IndexedDB, survives app kills).
   useEffect(() => {
     let alive = true;
@@ -1788,9 +1760,9 @@ const CreatePage = () => {
   /** '' when within plan caps, otherwise the upgrade-flavoured reason. */
   const checkPlanCap = (file: File | Blob, kindLabel: string): string => {
     const caps = planCaps;
-    const effectiveMax = Math.max(caps?.maxUploadMB || 0, uploadBoostMB || 0);
+    const effectiveMax = caps?.maxUploadMB || 0;
     if (effectiveMax && file.size > CAP_MB(effectiveMax)) {
-      const label = uploadBoostMB > (caps?.maxUploadMB || 0) ? 'rewarded boost' : (caps?.planLabel || 'your plan');
+      const label = caps?.planLabel || 'your plan';
       return IS_AMAZON_BUILD
         ? `${kindLabel} is ${Math.round(file.size / (1024 * 1024))}MB - the maximum is ${effectiveMax}MB per file.`
         : `${kindLabel} is ${Math.round(file.size / (1024 * 1024))}MB - ${label} allows up to ${effectiveMax}MB per file. Upgrade for higher limits.`;

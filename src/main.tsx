@@ -4,22 +4,37 @@ import App from "./App";
 import ErrorBoundary from "./components/ErrorBoundary";
 import "./globals.css";
 
-// Disable copy/cut/paste inside the app for content protection. The context
-// menu stays disabled everywhere EXCEPT explicit app controls that opt in via
-// `data-equyvo-context-menu` (e.g. right-click "delete" on recent searches).
+// The Windows desktop shell tags itself before React mounts. It uses native
+// Electron menus (cut/copy/paste, spellcheck, open link) and needs normal
+// desktop clipboard behaviour, so the browser-only content-protection guard
+// below is skipped there.
+const IS_DESKTOP_APP = (() => {
+  try { return !!(window as unknown as { equyvoDesktop?: { isDesktop?: boolean } }).equyvoDesktop?.isDesktop; }
+  catch { return false; }
+})();
 try {
-  const block = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
-  document.addEventListener('copy', block, true);
-  document.addEventListener('cut', block, true);
-  document.addEventListener('paste', block, true);
-  document.addEventListener('contextmenu', (e) => {
-    const target = e.target;
-    const el = target instanceof Element ? target : null;
-    if (el?.closest('[data-equyvo-context-menu]')) return;
-    e.preventDefault();
-    e.stopPropagation();
-  }, true);
+  if (IS_DESKTOP_APP) document.documentElement.classList.add('equyvo-desktop');
 } catch { /* ignore */ }
+
+// On the website/mobile web, disable copy/cut/paste for content protection.
+// The context menu stays disabled everywhere EXCEPT explicit app controls that
+// opt in via `data-equyvo-context-menu` (e.g. right-click "delete" on recent
+// searches).
+if (!IS_DESKTOP_APP) {
+  try {
+    const block = (e: Event) => { e.preventDefault(); e.stopPropagation(); };
+    document.addEventListener('copy', block, true);
+    document.addEventListener('cut', block, true);
+    document.addEventListener('paste', block, true);
+    document.addEventListener('contextmenu', (e) => {
+      const target = e.target;
+      const el = target instanceof Element ? target : null;
+      if (el?.closest('[data-equyvo-context-menu]')) return;
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
+  } catch { /* ignore */ }
+}
 
 /*
  * GLOBAL MEDIA FAILSAFE.

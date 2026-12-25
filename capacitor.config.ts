@@ -23,7 +23,9 @@ const config: CapacitorConfig = {
     allowNavigation: ['*']
   },
   android: {
-    allowMixedContent: true,
+    // Equyvo media/API traffic is HTTPS-only; mixed content is refused so
+    // store security review sees a hardened WebView.
+    allowMixedContent: false,
     // captureInput MUST stay false: when true, Capacitor substitutes a bare
     // BaseInputConnection for the WebView's normal InputConnection, which
     // strips the IME suggestion strip / autocorrect / spell-check / autofill

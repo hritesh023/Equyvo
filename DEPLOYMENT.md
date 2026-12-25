@@ -82,14 +82,14 @@ obfuscation) so Play Console sees real shrinking — previously
 
 - Config: `android/app/build.gradle` (`minifyEnabled`, `shrinkResources`,
   `proguard-android-optimize.txt`) + `android/app/proguard-rules.pro`
-  (keeps for the Capacitor reflection bridge, AdMob/UMP surfaces,
-  `@JavascriptInterface` methods).
+  (keeps for the Capacitor reflection bridge and `@JavascriptInterface`
+  methods).
 - Only English resources ship (`androidResources.localeFilters = ['en']`) —
   app i18n lives in the web layer.
 - AGP stays on the latest 8.x. AGP 9 requires dropping the separate
-  `kotlin-android` plugin (built-in Kotlin), which the AdMob community
-  plugin still uses in `node_modules`; upgrade AGP together with Capacitor 9
-  when it reaches GA.
+  `kotlin-android` plugin (built-in Kotlin), which Capacitor community
+  plugins may still use in `node_modules`; upgrade AGP together with
+  Capacitor 9 when it reaches GA.
 
 ```bash
 # from Equyvo/ (not android/)
@@ -111,7 +111,7 @@ Bump `versionCode` (+1, integer) and `versionName` in
 `android/app/build.gradle` every release: Play never accepts a reused
 versionCode. The new code must be higher than the highest code already
 uploaded to **any** track (internal/closed/open/production), not just the
- track you are updating. Current: `versionCode 249` / `1.5.12`.
+ track you are updating. Current: `versionCode 250` / `1.6.0`.
 
 Release signing values (store file, alias, passwords) live in the
 git-ignored `android/local.properties` and are read by `app/build.gradle`;
