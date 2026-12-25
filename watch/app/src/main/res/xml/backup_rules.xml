@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pre-Android-12 counterpart of data_extraction_rules.xml: the watch app
+     stores nothing, so backups exclude everything on every API level. -->
+<full-backup-content>
+    <exclude domain="root" path="." />
+</full-backup-content>
