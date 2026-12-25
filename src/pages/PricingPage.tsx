@@ -9,6 +9,7 @@ import { Label } from '@/components/ui/label';
 import { EQUYVO_PLANS, formatINR } from '@/lib/plans';
 import { priceForCountry, CURRENCY_DISCLAIMER, getUserCountry } from '@/lib/currency';
 import { buyPlan, claimBilling, getBillingStatus } from '@/lib/billing';
+import { isNativePlatform, prepareRewardedAd, showRewardedAd } from '@/lib/admob-service';
 import { getAuthToken, getToken, getStoredUser } from '@/lib/auth';
 import { toast } from 'sonner';
 
@@ -107,6 +108,51 @@ const PricingPage: React.FC = () => {
     } catch { /* ignore */ }
     window.dispatchEvent(new CustomEvent('planChanged', { detail: { plan: 'eq_free' } }));
     toast.success('You are on the Free plan.');
+  };
+
+  const [rewardBusy, setRewardBusy] = useState(false);
+  useEffect(() => {
+    // Start the real native request before the tap. Repeated plan updates share
+    // one in-flight load inside the ad service.
+    if (isNativePlatform() && (activePlan === 'eq_free' || !activePlan)) {
+      void prepareRewardedAd();
+    }
+  }, [activePlan]);
+  const handleWatchAdRewarded = async () => {
+    if (rewardBusy) return;
+    setRewardBusy(true);
+    try {
+      if (!isNativePlatform()) {
+        toast.error('Real rewarded ads are available in the Equyvo mobile app. No reward was granted.');
+        return;
+      }
+      // Do not make a signed-out viewer watch an ad whose server-side boost
+      // would then fail. Require the account before opening the ad.
+      const token = (await getAuthToken().catch(() => null)) || getToken();
+      if (!token) {
+        toast.error('Sign in to earn the 500MB upload boost. No ad was shown.');
+        return;
+      }
+      const earned = await showRewardedAd();
+      if (!earned) {
+        toast.error('The real ad was not completed or is temporarily unavailable. No reward granted.');
+        return;
+      }
+      const r = await fetch('/api/rewards/upload-boost', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+      });
+      const body = await r.json().catch(() => null);
+      if (!r.ok || Number(body?.data?.maxUploadMB || 0) < 500) {
+        throw new Error(body?.error || 'The upload boost could not be activated.');
+      }
+      window.dispatchEvent(new CustomEvent('rewardedUploadBoostChanged', { detail: body.data }));
+      toast.success('500MB upload limit unlocked for 24 hours!');
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : 'Could not unlock reward. Please try again.');
+    } finally {
+      setRewardBusy(false);
+    }
   };
 
   // ── Guest checkout (the "tap a plan → straight to Razorpay" flow) ──────
@@ -325,6 +371,18 @@ const PricingPage: React.FC = () => {
             </ul>
             <div className="mt-5"><a href="mailto:enterprise@acronous.com?subject=Equyvo%20Business" className="block"><Button variant="outline" className="w-full">Contact us</Button></a></div>
           </div>
+        </div>
+      )}
+      {!loading && (activePlan === 'eq_free' || !activePlan) && (
+        <div className="mt-6 rounded-2xl border border-pink-500/40 bg-pink-500/5 p-6 text-center">
+          <h3 className="font-bold text-lg">Watch ad to earn rewards</h3>
+          <p className="text-sm text-muted-foreground mt-1">
+            Free plan upload limit is 150MB. Watch one real ad in the Equyvo mobile app to unlock 500MB uploads for 24 hours.
+          </p>
+          <Button className="mt-4" onClick={() => void handleWatchAdRewarded()} disabled={rewardBusy}>
+            {rewardBusy ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
+            {rewardBusy ? 'Watching…' : 'Watch ad to earn 500MB for 24h'}
+          </Button>
         </div>
       )}
       <p className="text-center text-xs text-muted-foreground mt-8">UPI · Cards · Netbanking · Wallets · International cards — via Razorpay. Cancel anytime; plan stays till month-end.</p>

@@ -23,6 +23,7 @@
   },
   "dependencies": {
     "@aws-sdk/client-cognito-identity-provider": "^3.993.0",
+    "@capacitor-community/admob": "^8.5.1",
     "@capacitor/android": "^8.4.3",
     "@capacitor/app": "^8.1.2",
     "@capacitor/cli": "^8.3.4",

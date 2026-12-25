@@ -51,6 +51,12 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- AdMob App ID (ca-app-pub-8929153950560106~5746384648).
+             Required before the Mobile Ads SDK initializes on Android. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-8929153950560106~5746384648" />
     </application>
 
     <!-- Permissions -->
@@ -73,6 +79,8 @@
          and the "go live from screen" feature crashes on modern devices. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Required on Android 13+ for the advertising ID (personalized ads). -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" />
     <!-- Remove the exact-alarm permission merged in by the local-notifications
          plugin: Equyvo fires notifications immediately (no schedule.at), so
          exact alarms are not a core function. This declaration keeps the APK

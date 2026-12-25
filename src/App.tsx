@@ -44,6 +44,8 @@ import { useIsMobile } from './hooks/use-mobile';
 import { useIsTablet } from './hooks/use-tablet';
 import { useNavMode } from './hooks/use-nav-mode';
 import { initBackNavigation, setGoBack, trackNavigation } from './lib/back-navigation';
+import { initializeAds } from './lib/admob-service';
+import { useInterstitialAds } from './hooks/use-interstitial-ads';
 import { IS_AMAZON_BUILD } from './lib/store-channel';
 import { IS_DESKTOP_APP } from './lib/desktop';
 import { useDesktopApp } from './hooks/use-desktop-app';
@@ -220,6 +222,10 @@ const AppContent = () => {
   useEffect(() => {
     setGoBack(() => navigate(-1));
   }, [navigate]);
+
+  // Interstitial ads at natural breaks (Free tier only, never during content).
+  // Native (Android/iOS) only — no-op on web and in the Windows desktop app.
+  useInterstitialAds();
 
   // Notification permission is intentionally NOT requested on first launch:
   // Android 13+ reviewers/users expect a contextual prompt after value is
@@ -833,6 +839,9 @@ const App = () => {
   }, []);
   React.useEffect(() => {
     initBackNavigation();
+    // Mobile/tablet (native) builds only: initialize the Mobile Ads SDK with
+    // the owner's AdMob IDs/config. No-op on web; no ad placements restored.
+    void initializeAds();
   }, []);
 
   if (!showApp) {
