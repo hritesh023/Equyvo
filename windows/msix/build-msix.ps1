@@ -32,7 +32,10 @@ param(
   # EQUYVO_STORE_IDENTITY / EQUYVO_STORE_PUBLISHER / EQUYVO_STORE_PUBLISHER_DISPLAY_NAME.
   [string]$IdentityName,
   [string]$Publisher,
-  [string]$PublisherDisplayName
+  [string]$PublisherDisplayName,
+  # Partner Center requires Package/Properties/DisplayName to exactly match
+  # the reserved product name (which may differ from the app tile name).
+  [string]$DisplayName
 )
 
 $ErrorActionPreference = 'Stop'
@@ -73,6 +76,19 @@ $identity = $manifest.Package.Identity
 if ($IdentityName) { $identity.Name = $IdentityName }
 if ($Publisher) { $identity.Publisher = $Publisher }
 if ($PublisherDisplayName) { $manifest.Package.Properties.PublisherDisplayName = $PublisherDisplayName }
+if ($DisplayName) {
+  $manifest.Package.Properties.DisplayName = $DisplayName
+  foreach ($app in $manifest.Package.Applications.Application) {
+    foreach ($node in $app.ChildNodes) {
+      if ($node.LocalName -eq 'VisualElements') {
+        $node.SetAttribute('DisplayName', $DisplayName)
+        foreach ($child in $node.ChildNodes) {
+          if ($child.LocalName -eq 'DefaultTile') { $child.SetAttribute('ShortName', $DisplayName) }
+        }
+      }
+    }
+  }
+}
 $version = $identity.Version
 $name = $identity.Name
 $publisher = $identity.Publisher
