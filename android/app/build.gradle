@@ -94,6 +94,15 @@ android {
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
             signingConfig signingConfigs.release
+
+            // Bundled native libraries (AdMob/ads SDKs) ship .so files in
+            // the AAB. FULL symbols are packaged into a separate
+            // native-debug-symbols.zip by bundleRelease (not into the AAB)
+            // for upload to Play Console so native crash/ANR stack traces
+            // can be de-symbolicated.
+            ndk {
+                debugSymbolLevel = 'FULL'
+            }
         }
     }
 }

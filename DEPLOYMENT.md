@@ -131,6 +131,14 @@ java -jar bundletool.jar dump manifest \
 ```
 
 Upload `android/app/build/outputs/bundle/release/app-release.aab` directly.
+The bundle's only native library is `libnative_ui_png.so` (screen-recorder
+plugin, ships pre-stripped by its vendor; the ads SDK ships no `.so`).
+`debugSymbolLevel = 'FULL'` is enabled in the release build type so AGP
+emits a `native-debug-symbols.zip` automatically if unstripped libraries are
+ever bundled; today there are no symbols to upload and Play's "no debug
+symbols" notice is informational only (it does not block upload or rollout).
+The R8 `mapping.txt` copy kept in the repo root next to the AAB can be
+uploaded in Play Console's App bundle explorer for stack de-obfuscation.
 If you copy it to the repo root as `equyvo-app.aab`, overwrite it in the
 same step and re-run the check on the copy.
 
